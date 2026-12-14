@@ -112,16 +112,26 @@ class _HomeScreenState extends State<HomeScreen> {
       key: _scaffold,
       backgroundColor: Colors.transparent,
       drawer: _AppDrawer(scaffoldKey: _scaffold, editorKey: _editorKey),
-      body: AuroraBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: AuroraBackdrop(
+        child: Column(
             children: [
-              _Header(
-                onMenu: () => _scaffold.currentState?.openDrawer(),
-                onRun: () => _run(context, app),
-                onErrors: () => _showProblems(context, app),
+              Container(
+                color: Colors.black,
+                padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+                child: _Header(
+                  onMenu: () => _scaffold.currentState?.openDrawer(),
+                  onRun: () => _run(context, app),
+                  onErrors: () => _showProblems(context, app),
+                ),
               ),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: Column(
+            children: [
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
@@ -139,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           controller: app.controller,
                           palette: palette,
                           fontSize: app.settings.fontSize,
+                          tabSize: app.settings.tabSize,
                           showLineNumbers: app.settings.lineNumbers,
                           errors: app.errors,
                           onCursorMoved: (cursor) => setState(() => _cursor = cursor),
@@ -171,6 +182,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               SizedBox(height: MediaQuery.of(context).padding.bottom + 6),
+            ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -343,7 +358,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             onPressed: onMenu,
-            icon: Icon(Icons.menu_rounded, color: c.ink),
+            icon: const Icon(Icons.menu_rounded, color: Colors.white),
             tooltip: 'Menu',
           ),
           Expanded(
@@ -356,11 +371,11 @@ class _Header extends StatelessWidget {
                       child: Text(
                         app.fileName,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: c.ink,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -369,8 +384,8 @@ class _Header extends StatelessWidget {
                         margin: const EdgeInsets.only(left: 6),
                         width: 6,
                         height: 6,
-                        decoration: BoxDecoration(
-                          color: c.primary,
+                        decoration: const BoxDecoration(
+                          color: Colors.white70,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -380,28 +395,75 @@ class _Header extends StatelessWidget {
                   app.booted
                       ? 'Python ${app.python['version'] ?? ''} · ${app.errors.length} problems'
                       : 'starting the interpreter…',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 11.5,
-                    color: c.inkFaint,
+                    color: Color(0xFF8B8F95),
                   ),
                 ),
               ],
             ),
           ),
-          StatusPill(
-            label: errors == 0 ? 'no errors' : '$errors ${errors == 1 ? "error" : "errors"}',
-            color: errors == 0 ? c.success : c.danger,
-            icon: errors == 0 ? Icons.check_circle_rounded : Icons.error_rounded,
-            onTap: onErrors,
-          ),
-          const SizedBox(width: 6),
+          _ProblemsChip(errors: errors, onTap: onErrors),
+          const SizedBox(width: 4),
           IconButton(
             onPressed: onRun,
-            icon: Icon(Icons.terminal_rounded, color: c.ink),
+            icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
             tooltip: 'Run',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Errors as a quiet outline on the black bar: a red dot only when something
+/// is actually wrong, never a coloured fill.
+class _ProblemsChip extends StatelessWidget {
+  const _ProblemsChip({required this.errors, required this.onTap});
+
+  final int errors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bad = errors > 0;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.pill),
+        onTap: onTap,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: bad ? const Color(0xFFD4736B) : Colors.white.withValues(alpha: 0.45),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                bad ? '$errors' : 'ok',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: bad ? const Color(0xFFE8A6A0) : Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -629,12 +691,10 @@ class _AppDrawer extends StatelessWidget {
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
+                            color: c.ink,
                             borderRadius: BorderRadius.circular(10),
-                            gradient: LinearGradient(
-                              colors: [c.primary, Color.lerp(c.primary, Colors.black, 0.25)!],
-                            ),
                           ),
-                          child: Icon(Icons.code_rounded, color: c.onPrimary, size: 20),
+                          child: Icon(Icons.code_rounded, color: c.surface, size: 20),
                         ),
                         const SizedBox(width: 10),
                         Text(

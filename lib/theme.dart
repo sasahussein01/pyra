@@ -63,43 +63,43 @@ class AppColors {
   final Color successSoft;
 
   static const light = AppColors(
-    bg: Color(0xFFEEF1F8),
-    bgAlt: Color(0xFFE2E8F6),
+    bg: Color(0xFFF1F2F4),
+    bgAlt: Color(0xFFE9EAED),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFF5F7FD),
-    ink: Color(0xFF0D1220),
-    inkSoft: Color(0xFF4A5468),
-    inkFaint: Color(0xFF858FA6),
-    line: Color(0xFFDCE2F0),
-    primary: Color(0xFF3B54E8),
+    surfaceAlt: Color(0xFFF6F7F8),
+    ink: Color(0xFF111214),
+    inkSoft: Color(0xFF565B62),
+    inkFaint: Color(0xFF8A9098),
+    line: Color(0xFFE1E3E7),
+    primary: Color(0xFF16181C),
     onPrimary: Color(0xFFFFFFFF),
-    primarySoft: Color(0xFFE6E9FF),
-    danger: Color(0xFFD22B3A),
-    dangerSoft: Color(0xFFFDE8EA),
-    warn: Color(0xFF9A5B00),
-    warnSoft: Color(0xFFFFF2DB),
-    success: Color(0xFF0B8A61),
-    successSoft: Color(0xFFDFF6EC),
+    primarySoft: Color(0xFFECEDEF),
+    danger: Color(0xFFB3352C),
+    dangerSoft: Color(0xFFF7EBEA),
+    warn: Color(0xFF7A6234),
+    warnSoft: Color(0xFFF5F1E8),
+    success: Color(0xFF3F6B57),
+    successSoft: Color(0xFFEDF2EF),
   );
 
   static const dark = AppColors(
-    bg: Color(0xFF07090F),
-    bgAlt: Color(0xFF0D1119),
-    surface: Color(0xFF131826),
-    surfaceAlt: Color(0xFF1A2032),
-    ink: Color(0xFFEEF2FB),
-    inkSoft: Color(0xFFA3ADC3),
-    inkFaint: Color(0xFF6C7690),
-    line: Color(0xFF242C3E),
-    primary: Color(0xFF8E9EFF),
-    onPrimary: Color(0xFF0A0E18),
-    primarySoft: Color(0xFF1D2440),
-    danger: Color(0xFFFF6B76),
-    dangerSoft: Color(0xFF341A20),
-    warn: Color(0xFFF3B84E),
-    warnSoft: Color(0xFF2E2410),
-    success: Color(0xFF3BD9A0),
-    successSoft: Color(0xFF10291F),
+    bg: Color(0xFF0A0B0C),
+    bgAlt: Color(0xFF0F1012),
+    surface: Color(0xFF141518),
+    surfaceAlt: Color(0xFF191B1E),
+    ink: Color(0xFFECEDEF),
+    inkSoft: Color(0xFF9CA1A8),
+    inkFaint: Color(0xFF6C7178),
+    line: Color(0xFF232528),
+    primary: Color(0xFFE8E9EB),
+    onPrimary: Color(0xFF0A0B0C),
+    primarySoft: Color(0xFF1C1E21),
+    danger: Color(0xFFD4736B),
+    dangerSoft: Color(0xFF241A19),
+    warn: Color(0xFFB9A071),
+    warnSoft: Color(0xFF1F1C15),
+    success: Color(0xFF7FA294),
+    successSoft: Color(0xFF171E1B),
   );
 
   static AppColors of(BuildContext context) =>
@@ -233,43 +233,67 @@ class EditorPalette {
     selection: Color(0xFF1E2A44),
   );
 
+  /// Quiet graphite: one dark surface, grey text, and only three muted hues.
+  static const graphite = EditorPalette(
+    id: 'graphite',
+    label: 'Graphite',
+    bg: Color(0xFF101113),
+    gutterBg: Color(0xFF0D0E10),
+    text: Color(0xFFC7CBD1),
+    comment: Color(0xFF5B6167),
+    keyword: Color(0xFF9AA6B4),
+    string: Color(0xFF8CA08B),
+    number: Color(0xFFAF9F8C),
+    function: Color(0xFFB4BEC9),
+    klass: Color(0xFFA9B0B8),
+    builtin: Color(0xFF9AA6B4),
+    operator: Color(0xFF858B92),
+    selfName: Color(0xFFAE9292),
+    decorator: Color(0xFF8CA08B),
+    lineHighlight: Color(0xFF17191C),
+    gutterText: Color(0xFF4E535A),
+    selection: Color(0xFF23272C),
+  );
+
+  /// Quiet paper: white surface, near-black text, same three muted hues.
   static const paper = EditorPalette(
     id: 'paper',
     label: 'Paper',
     bg: Color(0xFFFFFFFF),
-    gutterBg: Color(0xFFF7F8FC),
-    text: Color(0xFF1D2433),
-    comment: Color(0xFF8B95A8),
-    keyword: Color(0xFFA626A4),
-    string: Color(0xFF0A7D5A),
-    number: Color(0xFFB4560B),
-    function: Color(0xFF2E5FE8),
-    klass: Color(0xFF8A5A00),
-    builtin: Color(0xFF6C3BD1),
-    operator: Color(0xFF4A5468),
-    selfName: Color(0xFFC0392B),
-    decorator: Color(0xFF0A7D5A),
-    lineHighlight: Color(0xFFF3F5FB),
-    gutterText: Color(0xFFAEB6C6),
-    selection: Color(0xFFD9E2FB),
+    gutterBg: Color(0xFFF7F7F8),
+    text: Color(0xFF23262A),
+    comment: Color(0xFF9BA0A6),
+    keyword: Color(0xFF5A6470),
+    string: Color(0xFF63775F),
+    number: Color(0xFF7C6B57),
+    function: Color(0xFF414852),
+    klass: Color(0xFF5F5A50),
+    builtin: Color(0xFF5A6470),
+    operator: Color(0xFF6E747A),
+    selfName: Color(0xFF8A6F6F),
+    decorator: Color(0xFF63775F),
+    lineHighlight: Color(0xFFF4F5F6),
+    gutterText: Color(0xFFA9AEB4),
+    selection: Color(0xFFE6E9ED),
   );
 
   static const all = <EditorPalette>[
+    graphite,
+    paper,
     solarizedDark,
     solarizedLight,
     oneDark,
     midnight,
-    paper,
   ];
 
   static EditorPalette byId(String id) =>
-      all.firstWhere((p) => p.id == id, orElse: () => solarizedDark);
+      all.firstWhere((p) => p.id == id, orElse: () => graphite);
 
   /// `auto` follows the app theme: a light code surface in light mode and a
   /// dark one in dark mode, so the switch is not just chrome.
   static EditorPalette resolve(String id, Brightness brightness) {
     if (id == 'auto' || id.isEmpty) {
-      return brightness == Brightness.dark ? solarizedDark : solarizedLight;
+      return brightness == Brightness.dark ? graphite : paper;
     }
     return byId(id);
   }
@@ -322,8 +346,8 @@ ThemeData buildTheme(Brightness brightness) {
   );
 }
 
-/// The soft backdrop the glass refracts. Two slow colour fields behind a
-/// vertical wash, so panels read as glass instead of flat translucency.
+/// A flat, quiet backdrop. No blobs, no glow: the surface is a single very
+/// slight vertical wash so glass still has something to sit on.
 class AuroraBackdrop extends StatelessWidget {
   const AuroraBackdrop({super.key, required this.child});
 
@@ -333,39 +357,17 @@ class AuroraBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = AppColors.of(context);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: dark
-                  ? const [Color(0xFF080B12), Color(0xFF0B1020), Color(0xFF06080D)]
-                  : const [Color(0xFFF3F6FF), Color(0xFFE8EDFB), Color(0xFFF7F4FF)],
-            ),
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0xFF0C0D0F), Color(0xFF08090A)]
+              : const [Color(0xFFF4F5F7), Color(0xFFEDEFF1)],
         ),
-        Positioned(
-          top: -120,
-          right: -80,
-          child: _Blob(
-            color: c.primary.withValues(alpha: dark ? 0.30 : 0.22),
-            size: 340,
-          ),
-        ),
-        Positioned(
-          bottom: -140,
-          left: -100,
-          child: _Blob(
-            color: (dark ? const Color(0xFF1FC8A9) : const Color(0xFF6EE7D0))
-                .withValues(alpha: dark ? 0.18 : 0.28),
-            size: 380,
-          ),
-        ),
-        child,
-      ],
+      ),
+      child: ColoredBox(color: c.bg.withValues(alpha: 0.0), child: child),
     );
   }
 }

@@ -189,13 +189,7 @@ class RunFab extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: c.primary.withValues(alpha: 0.45),
-            blurRadius: 26,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        border: Border.all(color: c.line),
       ),
       child: Material(
         color: Colors.transparent,
@@ -206,11 +200,7 @@ class RunFab extends StatelessWidget {
           height: 64,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [c.primary, Color.lerp(c.primary, Colors.black, 0.22)!],
-            ),
+            color: c.primary,
           ),
           child: InkWell(
             onTap: busy ? null : onPressed,

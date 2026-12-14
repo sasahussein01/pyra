@@ -258,6 +258,7 @@ class CodeEditor extends StatefulWidget {
     required this.fontSize,
     required this.showLineNumbers,
     required this.errors,
+    this.tabSize = 4,
     this.onCursorMoved,
   });
 
@@ -266,6 +267,7 @@ class CodeEditor extends StatefulWidget {
   final double fontSize;
   final bool showLineNumbers;
   final List<LintError> errors;
+  final int tabSize;
   final ValueChanged<TextCursor>? onCursorMoved;
 
   @override
@@ -451,6 +453,26 @@ class CodeEditorState extends State<CodeEditor> {
                               child: ColoredBox(color: p.bg),
                             ),
                             _currentLineBand(constraints.maxHeight, p),
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _IndentGuides(
+                                    text: widget.controller.text,
+                                    lineHeight: _lineHeight,
+                                    padTop: _padV,
+                                    padLeft: _padH,
+                                    charWidth: charW,
+                                    tabSize: widget.tabSize,
+                                    scroll: _textScroll.hasClients
+                                        ? _textScroll.offset
+                                        : 0,
+                                    currentLine: _currentLineIndex(),
+                                    color: p.text.withValues(alpha: 0.07),
+                                    activeColor: p.text.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                              ),
+                            ),
                             TextField(
                               controller: widget.controller,
                               focusNode: focusNode,
@@ -503,6 +525,16 @@ class CodeEditorState extends State<CodeEditor> {
     );
   }
 
+  int _currentLineIndex() {
+    final text = widget.controller.text;
+    final offset = widget.controller.selection.baseOffset;
+    var line = 0;
+    for (var i = 0; i < offset && i < text.length; i++) {
+      if (text.codeUnitAt(i) == 0x0A) line++;
+    }
+    return line;
+  }
+
   Widget _currentLineBand(double maxHeight, EditorPalette p) {
     final text = widget.controller.text;
     final offset = widget.controller.selection.baseOffset;
@@ -523,6 +555,73 @@ class CodeEditorState extends State<CodeEditor> {
   }
 
   void jumpToLine(int line) => _jumpToLine(line);
+}
+
+/// The thin vertical rules that mark each indentation level, so nested blocks
+/// read at a glance. The rule for the caret's own block is drawn slightly
+/// stronger.
+class _IndentGuides extends CustomPainter {
+  _IndentGuides({
+    required this.text,
+    required this.lineHeight,
+    required this.padTop,
+    required this.padLeft,
+    required this.charWidth,
+    required this.tabSize,
+    required this.scroll,
+    required this.currentLine,
+    required this.color,
+    required this.activeColor,
+  });
+
+  final String text;
+  final double lineHeight;
+  final double padTop;
+  final double padLeft;
+  final double charWidth;
+  final int tabSize;
+  final double scroll;
+  final int currentLine;
+  final Color color;
+  final Color activeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..strokeWidth = 1;
+    final lines = text.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      final top = padTop + i * lineHeight - scroll;
+      if (top + lineHeight < 0) continue;
+      if (top > size.height) break;
+      final line = lines[i];
+      var columns = 0;
+      for (var k = 0; k < line.length; k++) {
+        final ch = line.codeUnitAt(k);
+        if (ch == 0x20) {
+          columns++;
+        } else if (ch == 0x09) {
+          columns += tabSize;
+        } else {
+          break;
+        }
+      }
+      final levels = columns ~/ tabSize;
+      if (levels == 0) continue;
+      paint.color = i == currentLine ? activeColor : color;
+      for (var level = 1; level <= levels; level++) {
+        final x = padLeft + level * tabSize * charWidth - 1;
+        canvas.drawLine(Offset(x, top), Offset(x, top + lineHeight), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _IndentGuides old) =>
+      old.text != text ||
+      old.scroll != scroll ||
+      old.currentLine != currentLine ||
+      old.lineHeight != lineHeight ||
+      old.tabSize != tabSize;
 }
 
 /// The row of keys that sits above the keyboard, like a desktop editor's
