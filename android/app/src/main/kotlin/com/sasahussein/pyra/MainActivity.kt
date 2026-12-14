@@ -114,6 +114,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** The Tk layer lives in its own module, not in pyra.runtime. */
+    private fun tkModule(): PyObject = Python.getInstance().getModule("tkinter")
+
     private fun scriptsDir(): File = File(filesDir, "scripts").apply { mkdirs() }
 
     private fun dispatch(call: MethodCall, result: MethodChannel.Result) {
@@ -201,8 +204,8 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("name") ?: ""
                         ).toString()
                         "selftest" -> module().callAttr("selftest").toString()
-                        "tkResend" -> module().callAttr("tk_resend").toString()
-                        "tkEvent" -> module().callAttr(
+                        "tkResend" -> tkModule().callAttr("tk_resend").toString()
+                        "tkEvent" -> tkModule().callAttr(
                             "tk_event",
                             call.argument<String>("payload") ?: "{}"
                         ).toString()
