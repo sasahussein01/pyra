@@ -4,11 +4,10 @@ name: tcltk-arm64
 #
 # What this answers, each with its own log artifact:
 #   1. does Tcl 8.6 build for arm64 and actually execute there? (glibc cross
-#      build, run in an arm64 container - cannot hide behind bionic)
+#      build, installed, run in an arm64 container - cannot hide behind bionic)
 #   2. does AndroWish's SDL2/AGG Tk port build for arm64-v8a with the NDK,
 #      producing libtcl.so, libtk.so and libSDL2.so? Only the four modules Tk
-#      actually needs are built: freetype, SDL2, tcl, sdl2tk. No mixer, no
-#      extensions, no modplug.
+#      actually needs are built: freetype, SDL2, tcl, sdl2tk.
 
 on:
   workflow_dispatch:
@@ -40,23 +39,27 @@ jobs:
       - name: build tcl for arm64 and run it
         run: |
           set +e
-          mkdir -p "$GITHUB_WORKSPACE/logs" /tmp/tclrun
+          mkdir -p "$GITHUB_WORKSPACE/logs"
           cd /tmp
           curl -sSL -o tcl.tar.gz https://prdownloads.sourceforge.net/tcl/tcl8.6.15-src.tar.gz
           rm -rf /tmp/tclB && mkdir -p /tmp/tclB
           tar xzf tcl.tar.gz -C /tmp/tclB
           cd /tmp/tclB/tcl8.6.15/unix
           ./configure --host=aarch64-linux-gnu --build=x86_64-pc-linux-gnu \
+            --prefix=/opt/tcl \
             CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar RANLIB=aarch64-linux-gnu-ranlib \
             CFLAGS="-O2" > /tmp/tcl-configure.log 2>&1
           echo "configure exit $?"
           make -j4 > /tmp/tcl-make.log 2>&1
           echo "make exit $?"
-          cp /tmp/tcl-configure.log /tmp/tcl-make.log "$GITHUB_WORKSPACE/logs"/
-          ls -la tclsh; file tclsh
-          cp tclsh /tmp/tclrun/tclsh-glibc
+          rm -rf /tmp/tclroot
+          make install DESTDIR=/tmp/tclroot > /tmp/tcl-install.log 2>&1
+          echo "install exit $?"
+          cp /tmp/tcl-configure.log /tmp/tcl-make.log /tmp/tcl-install.log "$GITHUB_WORKSPACE/logs"/
+          file tclsh
+          find /tmp/tclroot -name "libtcl8.6.so" -o -name tclsh | head
 
-          cat > /tmp/tclrun/probe.tcl <<'TCLEOF'
+          cat > /tmp/tclroot/probe.tcl <<'TCLEOF'
           puts "tcl [info patchlevel] running on [string trim [exec uname -m]]"
           set total 0
           for {set i 1} {$i <= 100000} {incr i} { incr total $i }
@@ -69,7 +72,9 @@ jobs:
 
           {
             echo "===== tclsh built for aarch64, executed on arm64"
-            docker run --rm --platform linux/arm64 -v /tmp/tclrun:/t arm64v8/ubuntu:24.04 /t/tclsh-glibc /t/probe.tcl 2>&1
+            docker run --rm --platform linux/arm64 -v /tmp/tclroot:/t \
+              -e LD_LIBRARY_PATH=/t/opt/tcl/lib -e TCL_LIBRARY=/t/opt/tcl/lib/tcl8.6 \
+              arm64v8/ubuntu:24.04 /t/opt/tcl/bin/tclsh /t/probe.tcl 2>&1
             echo "exit $?"
           } | tee "$GITHUB_WORKSPACE/logs"/tcl-run-arm64.txt
           exit 0
@@ -86,13 +91,13 @@ jobs:
           echo "tree: $AW"
           cd "$AW"
 
-          # only what Tk needs: tk's Android.mk asks for libtcl, libSDL2, libfreetype
+          # tk's Android.mk asks for libtcl, libSDL2 and libfreetype; that is all
           cat > jni/Android.min.mk <<'MKEOF'
-          LOCAL_PATH := $(call my-dir)
-          include $(LOCAL_PATH)/freetype/Android.mk
-          include $(LOCAL_PATH)/SDL2/Android.mk
-          include $(LOCAL_PATH)/tcl/Android.mk
-          include $(LOCAL_PATH)/sdl2tk/Android.mk
+          JNI_DIR := $(call my-dir)
+          include $(JNI_DIR)/freetype/Android.mk
+          include $(JNI_DIR)/SDL2/Android.mk
+          include $(JNI_DIR)/tcl/Android.mk
+          include $(JNI_DIR)/sdl2tk/Android.mk
           MKEOF
 
           # their Application64.mk still says android-9, which no current NDK accepts
@@ -117,12 +122,16 @@ jobs:
           for f in $(find "$AW/libs/arm64-v8a" -name "*.so" 2>/dev/null); do
             echo "$(basename $f) $(stat -c%s $f) $(file -b $f | cut -c1-70)"
           done | tee "$GITHUB_WORKSPACE/logs"/built-libs.txt
-          echo "== does libtk.so carry the Tk entry points"
           TK="$AW/libs/arm64-v8a/libtk.so"
-          if [ -f "$TK" ]; then
-            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$TK" | grep -E " T Tk_(Init|Main|CreateMainWindow)$" | head
-            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$TK" | grep NEEDED
-          fi > "$GITHUB_WORKSPACE/logs"/libtk-symbols.txt 2>&1
+          {
+            echo "== does libtk.so carry the Tk entry points"
+            if [ -f "$TK" ]; then
+              "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$TK" | grep -E "T Tk_(Init|Main|CreateMainWindow)$" | head
+              "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$TK" | grep NEEDED
+            else
+              echo "libtk.so was not produced"
+            fi
+          } > "$GITHUB_WORKSPACE/logs"/libtk-symbols.txt 2>&1
           cat "$GITHUB_WORKSPACE/logs"/libtk-symbols.txt
           exit 0
 
