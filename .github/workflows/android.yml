@@ -1,0 +1,120 @@
+name: android
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEY_PROPERTIES: ${{ secrets.KEY_PROPERTIES }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/pyra-release.jks
+            printf '%s\n' "$KEY_PROPERTIES" > android/key.properties
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
+      - name: build release apk (arm64)
+        env:
+          ORG_GRADLE_PROJECT_pyAbis: arm64-v8a
+        run: |
+          attempt() {
+            flutter build apk --release --target-platform android-arm64 \
+              --dart-define=PYRA_BUILD="$(git rev-parse --short HEAD)"
+          }
+          if ! attempt; then
+            echo "first attempt failed, retrying in 45 seconds"
+            sleep 45
+            attempt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyra-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk pyra.apk
+          ls -la pyra.apk
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest pyra.apk --prerelease --title "Pyra APK" --notes "Automatic build"
+
+  shots:
+    runs-on: ubuntu-latest
+    needs: apk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: build debug apk for the emulator (x86_64)
+        env:
+          ORG_GRADLE_PROJECT_pyAbis: x86_64
+        run: flutter build apk --debug --target-platform android-x64
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: screenshots on a real emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            mkdir -p shots
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb shell am start -n com.sasahussein.pyra/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > shots/01_editor_light.png
+            adb shell input tap 950 2050
+            sleep 10
+            adb exec-out screencap -p > shots/02_console.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 3
+            adb shell input tap 90 150
+            sleep 3
+            adb exec-out screencap -p > shots/03_drawer.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            adb shell cmd uimode night yes
+            sleep 6
+            adb exec-out screencap -p > shots/04_editor_dark.png
+            adb shell cmd uimode night no
+            adb logcat -d > shots/logcat.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyra-shots
+          path: shots
