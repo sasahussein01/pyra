@@ -27,15 +27,6 @@ import java.io.OutputStream;
 public class TkActivity extends SDLActivity {
     private static final String TAG = "tkprobe";
 
-    private static final String[] LIBS = {
-        "SDL2", "tcl", "freetype", "tk", "main"
-    };
-
-    @Override
-    protected String[] getLibraries() {
-        return LIBS;
-    }
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         File files = getFilesDir();

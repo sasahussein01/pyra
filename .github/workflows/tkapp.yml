@@ -95,6 +95,9 @@ jobs:
           # AndroWish patches SDL2's native side, so the Java side has to be
           # theirs: libSDL2.so looks for showTextInput(IIIII)Z and friends.
           cp "$AW/src/org/libsdl/app/SDLActivity.java" "$APP/java/org/libsdl/app/"
+          # AndroWish references a FocusHighlight_API26 helper it does not ship;
+          # the call is a cosmetic API-26 focus tweak, so drop the two lines.
+          sed -i '/FocusHighlight_API26/d' "$APP/java/org/libsdl/app/SDLActivity.java"
           for abi in arm64-v8a x86_64; do
             mkdir -p "$APP/jniLibs/$abi"
             cp "$AW"/libs/$abi/*.so "$APP/jniLibs/$abi/"
