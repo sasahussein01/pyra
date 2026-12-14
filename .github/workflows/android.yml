@@ -145,6 +145,21 @@ jobs:
               adb exec-out screencap -p > shots/0${i}_$screen.png || true
               i=$((i+1))
             done
+            # MCP: pair over the relay and drive the app with plain HTTP
+            CODE="qa$(date +%s)"
+            echo "mcp code: $CODE"
+            adb shell am force-stop com.sasahussein.pyra || true
+            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen mcp --es mcpcode $CODE || true
+            sleep 25
+            adb exec-out screencap -p > shots/10_mcp.png || true
+            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
+            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
+            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"file_write\",\"arguments\":{\"name\":\"mcp_demo.py\",\"content\":\"print(6*7)\\n\"}}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
+            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"run_code\",\"arguments\":{\"code\":\"print(6*7)\",\"name\":\"mcp_demo.py\"}}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
+            sleep 12
+            curl -s "https://ntfy.sh/pyra-$CODE-r/json?poll=1&since=all" > shots/mcp_responses.json || true
+            cat shots/mcp_responses.json || true
+            adb exec-out screencap -p > shots/11_mcp_after.png || true
             adb shell am force-stop com.sasahussein.pyra || true
             adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen selftest || true
             sleep 50
