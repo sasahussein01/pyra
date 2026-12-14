@@ -1,13 +1,14 @@
 name: tcltk-arm64
 
-# Route one: real Tcl/Tk for arm64.
+# Route one: real Tcl/Tk for arm64, in a form that can live inside this app.
 #
-# Three questions, each with its own log artifact, none of them allowed to pass
-# quietly:
-#   1. does the Tcl core build for arm64 and actually execute there?
-#   2. does the SDL2/AGG Tk port (AndroWish's sdl2tk) build for arm64-v8a with
-#      the NDK, producing libtcl.so and libtk.so?
-#   3. what exactly did the compiler say when it stopped?
+# What this answers, each with its own log artifact:
+#   1. does Tcl 8.6 build for arm64 and actually execute there? (glibc cross
+#      build, run in an arm64 container - cannot hide behind bionic)
+#   2. does AndroWish's SDL2/AGG Tk port build for arm64-v8a with the NDK,
+#      producing libtcl.so, libtk.so and libSDL2.so? Only the four modules Tk
+#      actually needs are built: freetype, SDL2, tcl, sdl2tk. No mixer, no
+#      extensions, no modplug.
 
 on:
   workflow_dispatch:
@@ -27,17 +28,10 @@ jobs:
           set -x
           mkdir -p "$GITHUB_WORKSPACE/logs"
           sudo apt-get update -qq || true
-          sudo apt-get install -y -qq gcc-aarch64-linux-gnu || echo "no cross gcc"
-          # an arm64 execution environment, since the runner is x86_64
-          docker run --privileged --rm tonistiigi/binfmt --install arm64 || echo "binfmt install failed"
-          docker run --rm arm64v8/ubuntu:22.04 uname -m || echo "arm64 container did not run"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/ndk" || true
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker run --rm --platform linux/arm64 arm64v8/ubuntu:24.04 uname -m
           NDK=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
-          if [ -z "$NDK" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null
-            NDK=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
-          fi
           echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
           echo "using ndk $NDK"
           "$NDK/ndk-build" --version | head -2
@@ -49,89 +43,87 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/logs" /tmp/tclrun
           cd /tmp
           curl -sSL -o tcl.tar.gz https://prdownloads.sourceforge.net/tcl/tcl8.6.15-src.tar.gz
-          rm -rf /tmp/tclA /tmp/tclB && mkdir -p /tmp/tclA /tmp/tclB
-          tar xzf tcl.tar.gz -C /tmp/tclA
+          rm -rf /tmp/tclB && mkdir -p /tmp/tclB
           tar xzf tcl.tar.gz -C /tmp/tclB
-          TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-
-          echo "===== a. android/arm64 build with the NDK (what the app would ship)"
-          cd /tmp/tclA/tcl8.6.15/unix
-          ./configure --host=aarch64-linux-android --build=x86_64-pc-linux-gnu \
-            --disable-shared --enable-static \
-            CC="$TC/bin/aarch64-linux-android21-clang" \
-            AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" STRIP="$TC/bin/llvm-strip" \
-            CFLAGS="-O2" LDFLAGS="-static" > /tmp/tcl-android-configure.log 2>&1
-          echo "configure exit $?"
-          make -j4 > /tmp/tcl-android-make.log 2>&1
-          echo "make exit $?"
-          cp /tmp/tcl-android-configure.log /tmp/tcl-android-make.log "$GITHUB_WORKSPACE/logs"/
-          file tclsh 2>/dev/null
-          cp tclsh /tmp/tclrun/tclsh-android 2>/dev/null
-
-          echo "===== b. glibc arm64 build (an execution test that cannot hide behind bionic)"
           cd /tmp/tclB/tcl8.6.15/unix
           ./configure --host=aarch64-linux-gnu --build=x86_64-pc-linux-gnu \
-            --disable-shared --enable-static \
             CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar RANLIB=aarch64-linux-gnu-ranlib \
-            CFLAGS="-O2" LDFLAGS="-static" > /tmp/tcl-glibc-configure.log 2>&1
+            CFLAGS="-O2" > /tmp/tcl-configure.log 2>&1
           echo "configure exit $?"
-          make -j4 > /tmp/tcl-glibc-make.log 2>&1
+          make -j4 > /tmp/tcl-make.log 2>&1
           echo "make exit $?"
-          cp /tmp/tcl-glibc-configure.log /tmp/tcl-glibc-make.log "$GITHUB_WORKSPACE/logs"/
-          file tclsh 2>/dev/null
-          cp tclsh /tmp/tclrun/tclsh-glibc 2>/dev/null
+          cp /tmp/tcl-configure.log /tmp/tcl-make.log "$GITHUB_WORKSPACE/logs"/
+          ls -la tclsh; file tclsh
+          cp tclsh /tmp/tclrun/tclsh-glibc
 
           cat > /tmp/tclrun/probe.tcl <<'TCLEOF'
-          puts "tcl [info patchlevel] on [string tolower [exec uname -m]]"
+          puts "tcl [info patchlevel] running on [string trim [exec uname -m]]"
           set total 0
           for {set i 1} {$i <= 100000} {incr i} { incr total $i }
           puts "sum 1..100000 = $total"
           puts "float ok: [expr {sqrt(2.0)}]"
           puts "regexp ok: [regexp {^a+$} aaaa]"
           puts "list ok: [llength {a b c}]"
+          puts "dict ok: [dict get {k v} k]"
           TCLEOF
 
           {
-            echo "===== android build under emulation"
-            docker run --rm -v /tmp/tclrun:/t arm64v8/ubuntu:22.04 /t/tclsh-android /t/probe.tcl 2>&1
-            echo "exit $?"
-            echo
-            echo "===== glibc build under emulation"
-            docker run --rm -v /tmp/tclrun:/t arm64v8/ubuntu:22.04 /t/tclsh-glibc /t/probe.tcl 2>&1
+            echo "===== tclsh built for aarch64, executed on arm64"
+            docker run --rm --platform linux/arm64 -v /tmp/tclrun:/t arm64v8/ubuntu:24.04 /t/tclsh-glibc /t/probe.tcl 2>&1
             echo "exit $?"
           } | tee "$GITHUB_WORKSPACE/logs"/tcl-run-arm64.txt
           exit 0
 
       # ---- 2. Tk with the SDL2 backend, for arm64-v8a --------------------
-      - name: build androwish tcl + sdl2tk for arm64-v8a
+      - name: build tcl + sdl2tk + SDL2 for arm64-v8a
         run: |
           set +e
           mkdir -p "$GITHUB_WORKSPACE/logs"
           cd /tmp
-          echo "downloading androwish source"
           curl -sSL -o aw.tar.gz https://androwish.org/download/androwish-8e9d986cd1.tar.gz
-          ls -la aw.tar.gz
           tar xzf aw.tar.gz
           AW=$(ls -d /tmp/androwish* | head -1)
           echo "tree: $AW"
-          ls "$AW" > "$GITHUB_WORKSPACE/logs"/androwish-top.txt 2>&1
-          ls "$AW/jni" > "$GITHUB_WORKSPACE/logs"/androwish-jni.txt 2>&1
           cd "$AW"
+
+          # only what Tk needs: tk's Android.mk asks for libtcl, libSDL2, libfreetype
+          cat > jni/Android.min.mk <<'MKEOF'
+          LOCAL_PATH := $(call my-dir)
+          include $(LOCAL_PATH)/freetype/Android.mk
+          include $(LOCAL_PATH)/SDL2/Android.mk
+          include $(LOCAL_PATH)/tcl/Android.mk
+          include $(LOCAL_PATH)/sdl2tk/Android.mk
+          MKEOF
+
+          # their Application64.mk still says android-9, which no current NDK accepts
+          cat > jni/Application.min.mk <<'MKEOF'
+          APP_PLATFORM := android-21
+          APP_ABI := arm64-v8a
+          APP_ALLOW_MISSING_DEPS := true
+          MKEOF
+
           "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=. \
-            APP_BUILD_SCRIPT=./jni/Android.mk \
-            NDK_APPLICATION_MK=./jni/Application64.mk \
+            APP_BUILD_SCRIPT=./jni/Android.min.mk \
+            NDK_APPLICATION_MK=./jni/Application.min.mk \
             APP_ABI=arm64-v8a -j4 > /tmp/ndk.log 2>&1
           rc=$?
           echo "ndk-build exit $rc"
           cp /tmp/ndk.log "$GITHUB_WORKSPACE/logs"/ndk-build.log
           echo "== last lines"
-          tail -40 /tmp/ndk.log
-          echo "== first error"
-          grep -n -m5 -iE "error:|No such file|undefined reference|Android.mk" /tmp/ndk.log
+          tail -30 /tmp/ndk.log
+          echo "== first errors"
+          grep -n -m8 -iE "error:|undefined reference|No such file|is not supported" /tmp/ndk.log
           echo "== built libraries"
-          for f in $(find "$AW/libs" -name "*.so" 2>/dev/null); do
+          for f in $(find "$AW/libs/arm64-v8a" -name "*.so" 2>/dev/null); do
             echo "$(basename $f) $(stat -c%s $f) $(file -b $f | cut -c1-70)"
-          done
+          done | tee "$GITHUB_WORKSPACE/logs"/built-libs.txt
+          echo "== does libtk.so carry the Tk entry points"
+          TK="$AW/libs/arm64-v8a/libtk.so"
+          if [ -f "$TK" ]; then
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$TK" | grep -E " T Tk_(Init|Main|CreateMainWindow)$" | head
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$TK" | grep NEEDED
+          fi > "$GITHUB_WORKSPACE/logs"/libtk-symbols.txt 2>&1
+          cat "$GITHUB_WORKSPACE/logs"/libtk-symbols.txt
           exit 0
 
       - uses: actions/upload-artifact@v4
