@@ -131,7 +131,8 @@ class _ReplScreenState extends State<ReplScreen> {
                   child: GlassPanel(
                     padding: EdgeInsets.zero,
                     tint: const Color(0xFF05070C),
-                    opacity: 0.92,
+                    opacity: 0.94,
+                    fill: true,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(Radii.lg),
                       child: ListView(

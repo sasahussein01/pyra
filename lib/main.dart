@@ -393,12 +393,12 @@ class _StatusStrip extends StatelessWidget {
         children: [
           Text(
             'Ln ${cursor.line}, Col ${cursor.column}',
-            style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: c.inkFaint),
+            style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11.5, color: c.inkSoft),
           ),
           const SizedBox(width: 12),
           Text(
             'Spaces: ${app.settings.tabSize}',
-            style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: c.inkFaint),
+            style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11.5, color: c.inkSoft),
           ),
           const Spacer(),
           if (warnings > 0)
@@ -406,7 +406,7 @@ class _StatusStrip extends StatelessWidget {
               onTap: onErrors,
               child: Text(
                 '$warnings warnings',
-                style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: c.warn),
+                style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.warn),
               ),
             ),
           const SizedBox(width: 10),
@@ -416,9 +416,9 @@ class _StatusStrip extends StatelessWidget {
               app.linting ? 'linting…' : '${app.errors.length} problems',
               style: TextStyle(
                 fontFamily: 'Inter',
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: app.errorCount > 0 ? c.danger : c.inkFaint,
+                color: app.errorCount > 0 ? c.danger : c.inkSoft,
               ),
             ),
           ),

@@ -235,7 +235,8 @@ class _RunScreenState extends State<RunScreen> {
                     padding: EdgeInsets.zero,
                     radius: Radii.lg,
                     tint: const Color(0xFF05070C),
-                    opacity: 0.92,
+                    opacity: 0.94,
+                    fill: true,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(Radii.lg),
                       child: Scrollbar(

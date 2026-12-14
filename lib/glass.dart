@@ -20,6 +20,7 @@ class GlassPanel extends StatelessWidget {
     this.thickness = 16,
     this.tint,
     this.opacity,
+    this.fill = false,
   });
 
   final Widget child;
@@ -29,6 +30,10 @@ class GlassPanel extends StatelessWidget {
   final double thickness;
   final Color? tint;
   final double? opacity;
+
+  /// Stretch to the space offered instead of hugging the child. Needed for
+  /// full-page surfaces such as the console.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +91,10 @@ class GlassPanel extends StatelessWidget {
               ),
             ),
           ),
-          Padding(padding: padding, child: child),
+          Padding(
+            padding: padding,
+            child: fill ? SizedBox.expand(child: child) : child,
+          ),
         ],
       ),
     ).withHairline(c, radius);
