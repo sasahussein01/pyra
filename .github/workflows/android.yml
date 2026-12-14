@@ -108,11 +108,12 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
+            set +e
             mkdir -p shots
             i=5
             adb install -r build/app/outputs/flutter-apk/app-debug.apk
             adb shell am start -n com.sasahussein.pyra/.MainActivity
-            sleep 30
+            sleep 45
             adb exec-out screencap -p > shots/01_editor_light.png
             adb shell input tap 950 2050
             sleep 10
@@ -133,21 +134,21 @@ jobs:
             # captures do not depend on guessing tap coordinates.
             # packages: opens a real package and installs it, so the frame
             # carries an actual download log
-            adb shell am force-stop com.sasahussein.pyra
-            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen packages --es demo pyfiglet
+            adb shell am force-stop com.sasahussein.pyra || true
+            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen packages --es demo pyfiglet || true
             sleep 40
             adb exec-out screencap -p > shots/05_packages_install.png
-            for screen in settings files repl; do
-              adb shell am force-stop com.sasahussein.pyra
-              adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen $screen
-              sleep 14
-              adb exec-out screencap -p > shots/0${i}_$screen.png
+            for screen in settings repl files; do
+              adb shell am force-stop com.sasahussein.pyra || true
+              adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen $screen || true
+              sleep 16
+              adb exec-out screencap -p > shots/0${i}_$screen.png || true
               i=$((i+1))
             done
-            adb shell am force-stop com.sasahussein.pyra
-            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen selftest
-            sleep 45
-            adb exec-out screencap -p > shots/09_selftest.png
+            adb shell am force-stop com.sasahussein.pyra || true
+            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen selftest || true
+            sleep 50
+            adb exec-out screencap -p > shots/09_selftest.png || true
             adb logcat -d > shots/logcat.txt || true
       - uses: actions/upload-artifact@v4
         if: always()

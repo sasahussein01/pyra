@@ -405,6 +405,7 @@ class _PackageSheetState extends State<_PackageSheet> {
   String? _error;
   bool _busy = false;
   final List<String> _log = [];
+  bool _installedNow = false;
   StreamSubscription<RunEvent>? _sub;
   final ScrollController _logScroll = ScrollController();
   bool _done = false;
@@ -464,6 +465,7 @@ class _PackageSheetState extends State<_PackageSheet> {
       setState(() {
         _busy = false;
         _done = json['ok'] == true;
+        _installedNow = _done;
         if (json['ok'] != true) {
           _log.add(json['native'] == true
               ? 'This package needs compiled code. Pyra already bundles numpy, pandas, matplotlib, pillow and requests.'
@@ -560,7 +562,7 @@ class _PackageSheetState extends State<_PackageSheet> {
                     child: SizedBox(
                       height: 44,
                       child: FilledButton.icon(
-                        onPressed: _busy || widget.installed || info == null
+                        onPressed: _busy || widget.installed || _installedNow || info == null
                             ? null
                             : _install,
                         style: FilledButton.styleFrom(
@@ -580,16 +582,16 @@ class _PackageSheetState extends State<_PackageSheet> {
                                 ),
                               )
                             : Icon(
-                                widget.installed
+                                widget.installed || _installedNow
                                     ? Icons.check_rounded
                                     : Icons.download_rounded,
                                 size: 18,
                               ),
                         label: Text(
-                          widget.installed
-                              ? 'Already installed'
-                              : _busy
-                                  ? 'Installing…'
+                          _busy
+                              ? 'Installing…'
+                              : widget.installed || _installedNow
+                                  ? 'Installed'
                                   : 'Install',
                           style: const TextStyle(
                             fontFamily: 'Inter',

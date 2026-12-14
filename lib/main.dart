@@ -118,7 +118,14 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
             children: [
               Container(
-                color: Colors.black,
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
                 padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
                 child: _Header(
                   onMenu: () => _scaffold.currentState?.openDrawer(),
