@@ -102,8 +102,16 @@ jobs:
           cp -r "$AW/jni/sdl2tk/library" "$APP/assets/tk8.6"
           du -sh "$APP/assets/tcl8.6" "$APP/assets/tk8.6"
           cd "$GITHUB_WORKSPACE/tkapp"
-          gradle --no-daemon assembleDebug > /tmp/gradle.log 2>&1 || {
-            echo "gradle failed"; tail -60 /tmp/gradle.log; cp /tmp/gradle.log "$GITHUB_WORKSPACE/logs"/; exit 1; }
+          # Maven Central rate-limits shared runner IPs; a 429 is worth a retry
+          ok=0
+          for i in 1 2 3; do
+            if gradle --no-daemon assembleDebug > /tmp/gradle.log 2>&1; then ok=1; break; fi
+            echo "gradle attempt $i failed"; grep -aE "429|What went wrong" /tmp/gradle.log | head -5
+            sleep 45
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "gradle failed"; tail -60 /tmp/gradle.log; cp /tmp/gradle.log "$GITHUB_WORKSPACE/logs"/; exit 1
+          fi
           cp /tmp/gradle.log "$GITHUB_WORKSPACE/logs"/
           find . -name "*.apk" -exec ls -la {} \;
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/tkprobe.apk"
