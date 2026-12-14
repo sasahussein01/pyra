@@ -93,6 +93,18 @@ jobs:
           APP="$GITHUB_WORKSPACE/tkapp/app/src/main"
           mkdir -p "$APP/java/org/libsdl/app" "$APP/assets"
           cp "$AW/jni/SDL2/android-project/src/org/libsdl/app/SDLActivity.java" "$APP/java/org/libsdl/app/"
+          # SDL 2.0.6's SDLSurface logs with a TAG it never declares; give it one
+          python3 - "$APP/java/org/libsdl/app/SDLActivity.java" <<'PYEOF'
+          import sys
+          path = sys.argv[1]
+          src = open(path).read()
+          if 'class SDLSurface' in src and 'private static final String TAG = "SDLSurface"' not in src:
+              i = src.index('class SDLSurface')
+              j = src.index('{', i) + 1
+              src = src[:j] + '\n    private static final String TAG = "SDLSurface";\n' + src[j:]
+              open(path, 'w').write(src)
+              print('added TAG to SDLSurface')
+          PYEOF
           for abi in arm64-v8a x86_64; do
             mkdir -p "$APP/jniLibs/$abi"
             cp "$AW"/libs/$abi/*.so "$APP/jniLibs/$abi/"
