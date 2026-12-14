@@ -2,12 +2,12 @@ name: tcltk-arm64
 
 # Route one: real Tcl/Tk for arm64.
 #
-# Two questions, answered in one run, each with its own log artifact:
-#   1. does Tcl build for aarch64 and actually run there (qemu, static binary)?
-#   2. does the SDL2/AGG Tk port (AndroWish's sdl2tk) build for arm64-v8a
-#      with the NDK, producing libtcl.so and libtk.so?
-# Neither step is allowed to pass quietly: the log is uploaded either way and
-# the step exits with the build's own status.
+# Three questions, each with its own log artifact, none of them allowed to pass
+# quietly:
+#   1. does the Tcl core build for arm64 and actually execute there?
+#   2. does the SDL2/AGG Tk port (AndroWish's sdl2tk) build for arm64-v8a with
+#      the NDK, producing libtcl.so and libtk.so?
+#   3. what exactly did the compiler say when it stopped?
 
 on:
   workflow_dispatch:
@@ -25,8 +25,12 @@ jobs:
       - name: toolchain
         run: |
           set -x
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static
+          mkdir -p "$GITHUB_WORKSPACE/logs"
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu || echo "no cross gcc"
+          # an arm64 execution environment, since the runner is x86_64
+          docker run --privileged --rm tonistiigi/binfmt --install arm64 || echo "binfmt install failed"
+          docker run --rm arm64v8/ubuntu:22.04 uname -m || echo "arm64 container did not run"
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/ndk" || true
           NDK=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
@@ -37,40 +41,65 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
           echo "using ndk $NDK"
           "$NDK/ndk-build" --version | head -2
-          qemu-aarch64-static --version | head -1
 
       # ---- 1. Tcl on arm64, proven by running it -------------------------
-      - name: build tcl for aarch64 and run it under qemu
+      - name: build tcl for arm64 and run it
         run: |
           set +e
-          mkdir -p "$GITHUB_WORKSPACE/logs"
+          mkdir -p "$GITHUB_WORKSPACE/logs" /tmp/tclrun
           cd /tmp
           curl -sSL -o tcl.tar.gz https://prdownloads.sourceforge.net/tcl/tcl8.6.15-src.tar.gz
-          tar xzf tcl.tar.gz
+          rm -rf /tmp/tclA /tmp/tclB && mkdir -p /tmp/tclA /tmp/tclB
+          tar xzf tcl.tar.gz -C /tmp/tclA
+          tar xzf tcl.tar.gz -C /tmp/tclB
           TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-          cd tcl8.6.15/unix
+
+          echo "===== a. android/arm64 build with the NDK (what the app would ship)"
+          cd /tmp/tclA/tcl8.6.15/unix
           ./configure --host=aarch64-linux-android --build=x86_64-pc-linux-gnu \
             --disable-shared --enable-static \
             CC="$TC/bin/aarch64-linux-android21-clang" \
             AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" STRIP="$TC/bin/llvm-strip" \
-            CFLAGS="-O2" LDFLAGS="-static" > /tmp/tcl-configure.log 2>&1
+            CFLAGS="-O2" LDFLAGS="-static" > /tmp/tcl-android-configure.log 2>&1
           echo "configure exit $?"
-          make -j4 > /tmp/tcl-make.log 2>&1
+          make -j4 > /tmp/tcl-android-make.log 2>&1
           echo "make exit $?"
-          cp /tmp/tcl-configure.log /tmp/tcl-make.log "$GITHUB_WORKSPACE/logs"/ 2>/dev/null
-          ls -la tclsh 2>/dev/null
+          cp /tmp/tcl-android-configure.log /tmp/tcl-android-make.log "$GITHUB_WORKSPACE/logs"/
           file tclsh 2>/dev/null
+          cp tclsh /tmp/tclrun/tclsh-android 2>/dev/null
+
+          echo "===== b. glibc arm64 build (an execution test that cannot hide behind bionic)"
+          cd /tmp/tclB/tcl8.6.15/unix
+          ./configure --host=aarch64-linux-gnu --build=x86_64-pc-linux-gnu \
+            --disable-shared --enable-static \
+            CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar RANLIB=aarch64-linux-gnu-ranlib \
+            CFLAGS="-O2" LDFLAGS="-static" > /tmp/tcl-glibc-configure.log 2>&1
+          echo "configure exit $?"
+          make -j4 > /tmp/tcl-glibc-make.log 2>&1
+          echo "make exit $?"
+          cp /tmp/tcl-glibc-configure.log /tmp/tcl-glibc-make.log "$GITHUB_WORKSPACE/logs"/
+          file tclsh 2>/dev/null
+          cp tclsh /tmp/tclrun/tclsh-glibc 2>/dev/null
+
+          cat > /tmp/tclrun/probe.tcl <<'TCLEOF'
+          puts "tcl [info patchlevel] on [string tolower [exec uname -m]]"
+          set total 0
+          for {set i 1} {$i <= 100000} {incr i} { incr total $i }
+          puts "sum 1..100000 = $total"
+          puts "float ok: [expr {sqrt(2.0)}]"
+          puts "regexp ok: [regexp {^a+$} aaaa]"
+          puts "list ok: [llength {a b c}]"
+          TCLEOF
+
           {
-            echo "== patchlevel"
-            qemu-aarch64-static ./tclsh <<'TCLEOF'
-            puts "tcl [info patchlevel] on aarch64 android"
-            set total 0
-            for {set i 1} {$i <= 100000} {incr i} { incr total $i }
-            puts "sum 1..100000 = $total"
-            puts "float ok: [expr {sqrt(2.0)}]"
-            TCLEOF
-            echo "tclsh exit $?"
-          } 2>&1 | tee "$GITHUB_WORKSPACE/logs"/tclsh-arm64.txt
+            echo "===== android build under emulation"
+            docker run --rm -v /tmp/tclrun:/t arm64v8/ubuntu:22.04 /t/tclsh-android /t/probe.tcl 2>&1
+            echo "exit $?"
+            echo
+            echo "===== glibc build under emulation"
+            docker run --rm -v /tmp/tclrun:/t arm64v8/ubuntu:22.04 /t/tclsh-glibc /t/probe.tcl 2>&1
+            echo "exit $?"
+          } | tee "$GITHUB_WORKSPACE/logs"/tcl-run-arm64.txt
           exit 0
 
       # ---- 2. Tk with the SDL2 backend, for arm64-v8a --------------------
@@ -85,8 +114,8 @@ jobs:
           tar xzf aw.tar.gz
           AW=$(ls -d /tmp/androwish* | head -1)
           echo "tree: $AW"
-          ls "$AW" | head -20
-          ls "$AW/jni" | head -30
+          ls "$AW" > "$GITHUB_WORKSPACE/logs"/androwish-top.txt 2>&1
+          ls "$AW/jni" > "$GITHUB_WORKSPACE/logs"/androwish-jni.txt 2>&1
           cd "$AW"
           "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=./jni/Android.mk \
@@ -95,12 +124,13 @@ jobs:
           rc=$?
           echo "ndk-build exit $rc"
           cp /tmp/ndk.log "$GITHUB_WORKSPACE/logs"/ndk-build.log
-          echo "== tail of the log"
-          tail -60 /tmp/ndk.log
+          echo "== last lines"
+          tail -40 /tmp/ndk.log
+          echo "== first error"
+          grep -n -m5 -iE "error:|No such file|undefined reference|Android.mk" /tmp/ndk.log
           echo "== built libraries"
-          find "$AW/libs" "$AW/obj" -name "*.so" 2>/dev/null | head -20
           for f in $(find "$AW/libs" -name "*.so" 2>/dev/null); do
-            echo "$(basename $f) $(stat -c%s $f) $(file -b $f | cut -c1-60)"
+            echo "$(basename $f) $(stat -c%s $f) $(file -b $f | cut -c1-70)"
           done
           exit 0
 
