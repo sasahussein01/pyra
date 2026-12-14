@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Captures Pyra's screens on the emulator and proves the MCP loop.
+# Kept in a file rather than inline in the workflow: the runner executes the
+# action script with sh, and a heredoc inside YAML is fragile there.
+set +e
+
+mkdir -p shots
+APK=build/app/outputs/flutter-apk/app-debug.apk
+PKG=com.sasahussein.pyra
+
+adb install -r "$APK"
+adb shell am start -n $PKG/.MainActivity
+sleep 45
+adb exec-out screencap -p > shots/01_editor_light.png
+
+# run the sample through the FAB
+adb shell input tap 950 2050
+sleep 12
+adb exec-out screencap -p > shots/02_console.png
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+
+# drawer
+adb shell input tap 90 150
+sleep 3
+adb exec-out screencap -p > shots/03_drawer.png
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+
+# dark theme
+adb shell cmd uimode night yes
+sleep 6
+adb exec-out screencap -p > shots/04_editor_dark.png
+adb shell cmd uimode night no
+sleep 4
+
+# packages, with a real install
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen packages --es demo pyfiglet
+sleep 40
+adb exec-out screencap -p > shots/05_packages_install.png
+
+# the remaining screens, opened by name
+i=6
+for screen in settings repl files; do
+  adb shell am force-stop $PKG
+  adb shell am start -n $PKG/.MainActivity --es screen "$screen"
+  sleep 16
+  adb exec-out screencap -p > "shots/0${i}_${screen}.png"
+  i=$((i+1))
+done
+
+# ---- MCP: pair over the relay and drive the app with plain HTTPS
+CODE="qa$(date +%s)"
+echo "mcp code: $CODE"
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen mcp --es mcpcode "$CODE"
+sleep 25
+adb exec-out screencap -p > shots/10_mcp.png
+
+python3 scripts/mcp_probe.py "$CODE" > shots/mcp_transcript.txt 2>&1
+cat shots/mcp_transcript.txt
+
+adb exec-out screencap -p > shots/11_mcp_after.png
+
+# ---- on-device self test
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen selftest
+sleep 55
+adb exec-out screencap -p > shots/09_selftest.png
+
+adb logcat -d > shots/logcat.txt
+exit 0
