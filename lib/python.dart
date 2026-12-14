@@ -212,6 +212,11 @@ class Pyra {
   static Future<void> uninstall(String name) =>
       _method.invokeMethod('uninstall', {'name': name});
 
+  static Future<void> tkEvent(String payload) =>
+      _method.invokeMethod('tkEvent', {'payload': payload});
+
+  static Future<void> tkResend() => _method.invokeMethod('tkResend');
+
   static Future<String> initialScreen() async =>
       (await _method.invokeMethod<String>('initialScreen')) ?? '';
 

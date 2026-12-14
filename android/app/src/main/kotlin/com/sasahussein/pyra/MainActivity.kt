@@ -48,6 +48,12 @@ object PyraBridge {
         send(mapOf("type" to kind, "runId" to runId, "data" to json))
     }
 
+    /** A render instruction from the Python Tk layer to the app's UI. */
+    @JvmStatic
+    fun tkEmit(json: String) {
+        send(mapOf("type" to "tk", "runId" to "tk", "text" to json))
+    }
+
     /** Blocks the Python thread until Dart hands over a line of stdin. */
     @JvmStatic
     fun requestInput(runId: String, prompt: String): String {
@@ -195,6 +201,11 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("name") ?: ""
                         ).toString()
                         "selftest" -> module().callAttr("selftest").toString()
+                        "tkResend" -> module().callAttr("tk_resend").toString()
+                        "tkEvent" -> module().callAttr(
+                            "tk_event",
+                            call.argument<String>("payload") ?: "{}"
+                        ).toString()
                         else -> throw IllegalArgumentException("unknown method ${call.method}")
                     }
                     runOnUiThread { result.success(value) }

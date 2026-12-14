@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../glass.dart';
+import 'tk_window_screen.dart';
 import '../python.dart';
 import '../theme.dart';
 
@@ -81,7 +82,18 @@ class _RunScreenState extends State<RunScreen> {
     _dirty = true;
   }
 
+  bool _tkOpened = false;
+
   void _onEvent(RunEvent event) {
+    if (event.type == 'tk') {
+      if (!_tkOpened && event.text.contains('"op": "window"')) {
+        _tkOpened = true;
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const TkWindowScreen()),
+        );
+      }
+      return;
+    }
     if (event.runId != _runId) return;
     final c = AppColors.of(context);
     switch (event.type) {
