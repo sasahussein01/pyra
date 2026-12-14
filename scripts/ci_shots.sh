@@ -73,6 +73,11 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen console --es demo tk_demo.py
 sleep 45
 adb exec-out screencap -p > shots/12_tk_window.png
+# close the Tk page and capture the console log behind it, so the frame set
+# shows both the window and the lines the script printed
+adb shell input keyevent KEYCODE_BACK
+sleep 5
+adb exec-out screencap -p > shots/13_tk_console.png
 
 # ---- on-device self test
 adb shell am force-stop $PKG

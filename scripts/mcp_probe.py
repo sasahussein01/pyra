@@ -44,6 +44,7 @@ TK_DEMO = """import tkinter as tk
 root = tk.Tk()
 root.title("Tk on Pyra")
 root.geometry("360x420")
+print("tk: window created, geometry 360x420")
 
 tk.Label(root, text="Hello from tkinter", font=("", 16, "bold")).pack(pady=10)
 tk.Label(root, text="Running inside the app, no X server.").pack()
@@ -66,7 +67,9 @@ canvas.create_line(10, 130, 280, 130)
 canvas.create_text(20, 145, text="canvas", anchor="w")
 
 tk.Button(root, text="Close", command=root.destroy).pack(pady=6)
+print("tk: 9 widgets packed, entering mainloop")
 root.mainloop()
+print("tk: mainloop returned, window closed")
 """
 
 post({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
