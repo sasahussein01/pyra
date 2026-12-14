@@ -128,6 +128,8 @@ class MainActivity : FlutterActivity() {
                 val to = call.argument<String>("to") ?: ""
                 result.success(File(scriptsDir(), from).renameTo(File(scriptsDir(), to)))
             }
+            // Lets CI open a screen deterministically instead of tapping.
+            "initialScreen" -> result.success(intent?.getStringExtra("screen") ?: "")
             "settings" -> result.success(readSettings())
             "saveSettings" -> {
                 File(filesDir, "settings.json").writeText(call.argument<String>("json") ?: "{}")

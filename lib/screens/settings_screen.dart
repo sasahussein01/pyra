@@ -334,7 +334,9 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({super.key});
+  const AboutScreen({super.key, this.autoRun = false});
+
+  final bool autoRun;
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -343,6 +345,14 @@ class AboutScreen extends StatefulWidget {
 class _AboutScreenState extends State<AboutScreen> {
   Map<String, dynamic>? _result;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoRun) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+    }
+  }
 
   Future<void> _run() async {
     setState(() => _busy = true);

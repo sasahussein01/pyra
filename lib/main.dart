@@ -25,11 +25,36 @@ class PyraApp extends StatefulWidget {
 
 class _PyraAppState extends State<PyraApp> {
   final AppState _state = AppState();
+  final GlobalKey<NavigatorState> _nav = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
-    _state.boot();
+    _state.boot().then((_) => _openRequestedScreen());
+  }
+
+  /// CI (and a share intent later) can ask for a screen by name.
+  Future<void> _openRequestedScreen() async {
+    final screen = await Pyra.initialScreen();
+    final nav = _nav.currentState;
+    if (screen.isEmpty || nav == null) return;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final route = switch (screen) {
+      'packages' => MaterialPageRoute<void>(builder: (_) => const PackagesScreen()),
+      'settings' => MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+      'about' => MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+      'selftest' => MaterialPageRoute<void>(
+          builder: (_) => const AboutScreen(autoRun: true)),
+      'repl' => MaterialPageRoute<void>(builder: (_) => const ReplScreen()),
+      'files' => MaterialPageRoute<void>(builder: (_) => const FilesScreen()),
+      'console' => MaterialPageRoute<void>(
+          builder: (_) => RunScreen(
+                code: _state.controller.text,
+                fileName: _state.fileName,
+              )),
+      _ => null,
+    };
+    if (route != null) nav.push(route);
   }
 
   @override
@@ -46,6 +71,7 @@ class _PyraAppState extends State<PyraApp> {
         return AppScope(
           state: _state,
           child: MaterialApp(
+            navigatorKey: _nav,
             title: 'Pyra',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(Brightness.light),
