@@ -233,45 +233,48 @@ class EditorPalette {
     selection: Color(0xFF1E2A44),
   );
 
-  /// Quiet graphite: one dark surface, grey text, and only three muted hues.
+  /// Graphite: one near-black surface with real, restrained syntax colour.
+  /// The hues are desaturated versions of a desktop IDE palette, so code is
+  /// readable at a glance without turning into neon.
   static const graphite = EditorPalette(
     id: 'graphite',
     label: 'Graphite',
     bg: Color(0xFF101113),
     gutterBg: Color(0xFF0D0E10),
-    text: Color(0xFFC7CBD1),
-    comment: Color(0xFF5B6167),
-    keyword: Color(0xFF9AA6B4),
-    string: Color(0xFF8CA08B),
-    number: Color(0xFFAF9F8C),
-    function: Color(0xFFB4BEC9),
-    klass: Color(0xFFA9B0B8),
-    builtin: Color(0xFF9AA6B4),
-    operator: Color(0xFF858B92),
-    selfName: Color(0xFFAE9292),
-    decorator: Color(0xFF8CA08B),
+    text: Color(0xFFC9CDD3),
+    comment: Color(0xFF6A7078),
+    keyword: Color(0xFFC79A9A),
+    string: Color(0xFF9DB88F),
+    number: Color(0xFFB4A98A),
+    function: Color(0xFF9DBBD4),
+    klass: Color(0xFFC6B48C),
+    builtin: Color(0xFFA8B6C4),
+    operator: Color(0xFF9AA0A7),
+    selfName: Color(0xFFC79A9A),
+    decorator: Color(0xFFB0A0C0),
     lineHighlight: Color(0xFF17191C),
     gutterText: Color(0xFF4E535A),
-    selection: Color(0xFF23272C),
+    selection: Color(0xFF262A30),
   );
 
-  /// Quiet paper: white surface, near-black text, same three muted hues.
+  /// Paper: white surface with the same restrained syntax colour in a light
+  /// key, checked for AA on white.
   static const paper = EditorPalette(
     id: 'paper',
     label: 'Paper',
     bg: Color(0xFFFFFFFF),
     gutterBg: Color(0xFFF7F7F8),
     text: Color(0xFF23262A),
-    comment: Color(0xFF9BA0A6),
-    keyword: Color(0xFF5A6470),
-    string: Color(0xFF63775F),
-    number: Color(0xFF7C6B57),
-    function: Color(0xFF414852),
-    klass: Color(0xFF5F5A50),
-    builtin: Color(0xFF5A6470),
-    operator: Color(0xFF6E747A),
-    selfName: Color(0xFF8A6F6F),
-    decorator: Color(0xFF63775F),
+    comment: Color(0xFF8A9099),
+    keyword: Color(0xFF9B3B44),
+    string: Color(0xFF3F6B4A),
+    number: Color(0xFF7A5A2E),
+    function: Color(0xFF2F5E86),
+    klass: Color(0xFF6B5A2E),
+    builtin: Color(0xFF4A5A6E),
+    operator: Color(0xFF5C636B),
+    selfName: Color(0xFF9B3B44),
+    decorator: Color(0xFF6B4A7A),
     lineHighlight: Color(0xFFF4F5F6),
     gutterText: Color(0xFFA9AEB4),
     selection: Color(0xFFE6E9ED),

@@ -39,6 +39,9 @@ const _builtins = {
   'matplotlib', 'tkinter', 'requests', 'PIL',
 };
 
+Color _bracketColor(EditorPalette p, int depth) =>
+    [p.function, p.klass, p.string][depth % 3];
+
 bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
 
 bool _isIdentStart(int c) =>
@@ -55,6 +58,7 @@ List<_Tok> tokenizePython(String source, EditorPalette p) {
   var i = 0;
   var lastWord = '';
   var lineHasContent = false;
+  var _depth = 0;
 
   while (i < n) {
     final c = source.codeUnitAt(i);
@@ -154,6 +158,23 @@ List<_Tok> tokenizePython(String source, EditorPalette p) {
       lastWord = word;
       lineHasContent = true;
       i = j;
+      continue;
+    }
+
+    // brackets are coloured by nesting depth so long expressions stay
+    // readable without adding any chrome
+    if ('([{'.contains(source[i])) {
+      out.add(_Tok(i, i + 1, _bracketColor(p, _depth)));
+      _depth++;
+      lineHasContent = true;
+      i++;
+      continue;
+    }
+    if (')]}'.contains(source[i])) {
+      _depth = math.max(0, _depth - 1);
+      out.add(_Tok(i, i + 1, _bracketColor(p, _depth)));
+      lineHasContent = true;
+      i++;
       continue;
     }
 
@@ -467,8 +488,8 @@ class CodeEditorState extends State<CodeEditor> {
                                         ? _textScroll.offset
                                         : 0,
                                     currentLine: _currentLineIndex(),
-                                    color: p.text.withValues(alpha: 0.07),
-                                    activeColor: p.text.withValues(alpha: 0.16),
+                                    color: p.text.withValues(alpha: 0.16),
+                                    activeColor: p.text.withValues(alpha: 0.34),
                                   ),
                                 ),
                               ),

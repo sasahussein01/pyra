@@ -97,7 +97,10 @@ chaquopy {
             install("pillow")
             // The linter and the formatter the editor calls on every pause.
             install("pyflakes")
+            install("pycodestyle")
             install("autopep8")
+            install("black")
+            install("isort")
         }
     }
 }

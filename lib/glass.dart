@@ -121,6 +121,28 @@ extension on Widget {
   }
 }
 
+/// A true black bar that also covers the system status bar, used by every
+/// page so the chrome stays one colour.
+class BlackBar extends StatelessWidget {
+  const BlackBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black,
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+      ),
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+      child: child,
+    );
+  }
+}
+
 /// A compact status pill: errors, warnings, python version.
 class StatusPill extends StatelessWidget {
   const StatusPill({

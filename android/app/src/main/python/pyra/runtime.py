@@ -351,23 +351,41 @@ def lint(code, filename="main.py"):
 
 
 def format_code(code, max_line=88):
-    """autopep8 with a modern line length. Falls back to the input untouched."""
-    try:
-        import autopep8
+    """isort, then black, then autopep8, then the input untouched.
 
-        fixed = autopep8.fix_code(
-            code,
-            options={
-                "max_line_length": int(max_line),
-                "aggressive": 1,
-                "experimental": True,
-            },
-        )
-        if fixed and not fixed.endswith("\n"):
-            fixed += "\n"
-        return fixed
+    Each step is a real formatter running in this interpreter; a failure at any
+    step falls through to the next one, so a syntax error never loses the code.
+    """
+    text = code
+    try:
+        import isort
+
+        text = isort.code(text)
     except Exception:
-        return code
+        pass
+    try:
+        import black
+
+        text = black.format_str(
+            text, mode=black.Mode(line_length=int(max_line))
+        )
+    except Exception:
+        try:
+            import autopep8
+
+            text = autopep8.fix_code(
+                text,
+                options={
+                    "max_line_length": int(max_line),
+                    "aggressive": 1,
+                    "experimental": True,
+                },
+            )
+        except Exception:
+            return code
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text
 
 
 # --------------------------------------------------------------------------
@@ -649,7 +667,10 @@ def selftest():
     check("pillow", lambda: __import__("PIL").__version__)
     check("requests", lambda: __import__("requests").__version__)
     check("pyflakes", lambda: __import__("pyflakes").__version__)
+    check("pycodestyle", lambda: __import__("pycodestyle").__version__)
     check("autopep8", lambda: __import__("autopep8").__version__)
+    check("black", lambda: __import__("black").__version__)
+    check("isort", lambda: __import__("isort").__version__)
     check("tkinter", lambda: __import__("tkinter").TkVersion)
     check("ssl", lambda: __import__("ssl").OPENSSL_VERSION)
     check(
