@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   liquid_glass_widgets: ^1.29.0
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

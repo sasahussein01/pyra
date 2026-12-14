@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../python.dart';
@@ -40,8 +41,36 @@ class McpService extends ChangeNotifier {
   StreamSubscription<RunEvent>? _events;
   final Map<String, List<String>> _collectors = {};
 
-  String get commandTopic => 'pyra-$code-c';
-  String get resultTopic => 'pyra-$code-r';
+  /// Topics are derived from a hash of the code, so watching the relay traffic
+  /// never reveals the code itself.
+  String get commandTopic => 'pyra-${_hash(code)}-c';
+  String get resultTopic => 'pyra-${_hash(code)}-r';
+
+  static String _hash(String value) =>
+      sha256.convert(utf8.encode(value)).toString().substring(0, 12);
+
+  /// HMAC-SHA256 of the body, keyed by the pairing code. A stranger who finds
+  /// the topic can watch, but cannot drive.
+  String sign(String body) =>
+      Hmac(sha256, utf8.encode(code)).convert(utf8.encode(body)).toString();
+
+  bool _verify(String body, String signature) {
+    final expected = sign(body);
+    if (expected.length != signature.length) return false;
+    var diff = 0;
+    for (var i = 0; i < expected.length; i++) {
+      diff |= expected.codeUnitAt(i) ^ signature.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  int rejected = 0;
+
+  void _reject(String why) {
+    rejected++;
+    _note('rejected: $why');
+    notifyListeners();
+  }
 
   /// A compact code he can paste anywhere: it carries both topics.
   String get pairingCode => 'PYRA1-$code';
@@ -118,9 +147,10 @@ class McpService extends ChangeNotifier {
   Future<void> _publish(Map<String, dynamic> payload) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
+      final body = jsonEncode(payload);
       final request = await client.postUrl(Uri.parse('$_relay/$resultTopic'));
       request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(payload));
+      request.write(jsonEncode({'body': body, 'sig': sign(body)}));
       final response = await request.close();
       await response.drain<void>();
     } catch (e) {
@@ -131,10 +161,28 @@ class McpService extends ChangeNotifier {
   }
 
   Future<void> _handle(String raw) async {
+    Map<String, dynamic> envelope;
+    try {
+      envelope = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      _reject('not an envelope');
+      return;
+    }
+    final body = envelope['body'];
+    final sig = envelope['sig'];
+    if (body is! String || sig is! String) {
+      _reject('unsigned request');
+      return;
+    }
+    if (!_verify(body, sig)) {
+      _reject('bad signature');
+      return;
+    }
     Map<String, dynamic> request;
     try {
-      request = jsonDecode(raw) as Map<String, dynamic>;
+      request = jsonDecode(body) as Map<String, dynamic>;
     } catch (_) {
+      _reject('bad json body');
       return;
     }
     final id = request['id'];

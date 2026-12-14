@@ -152,13 +152,29 @@ jobs:
             adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen mcp --es mcpcode $CODE || true
             sleep 25
             adb exec-out screencap -p > shots/10_mcp.png || true
-            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
-            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
-            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"file_write\",\"arguments\":{\"name\":\"mcp_demo.py\",\"content\":\"print(6*7)\\n\"}}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
-            curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"run_code\",\"arguments\":{\"code\":\"print(6*7)\",\"name\":\"mcp_demo.py\"}}}" "https://ntfy.sh/pyra-$CODE-c" > /dev/null || true
-            sleep 12
-            curl -s "https://ntfy.sh/pyra-$CODE-r/json?poll=1&since=all" > shots/mcp_responses.json || true
-            cat shots/mcp_responses.json || true
+            python3 - "$CODE" <<'PYEOF' > shots/mcp_transcript.txt 2>&1
+import hashlib, hmac, json, sys, time, urllib.request
+code = sys.argv[1]
+tag = hashlib.sha256(code.encode()).hexdigest()[:12]
+cmd, res = f"https://ntfy.sh/pyra-{tag}-c", f"https://ntfy.sh/pyra-{tag}-r"
+
+def post(payload, signed=True):
+    body = json.dumps(payload)
+    data = {"body": body, "sig": hmac.new(code.encode(), body.encode(), hashlib.sha256).hexdigest()} if signed else payload
+    urllib.request.urlopen(urllib.request.Request(cmd, data=json.dumps(data).encode()), timeout=20).read()
+    time.sleep(2)
+
+print("code:", code, "topics:", tag)
+post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+post({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "file_write", "arguments": {"name": "mcp_demo.py", "content": "total = 6*7\nprint('answer', total)\n"}}})
+post({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "run_code", "arguments": {"code": "total = 6*7\nprint('answer', total)\n", "name": "mcp_demo.py"}}})
+# unsigned probe: must be rejected
+urllib.request.urlopen(urllib.request.Request(cmd, data=json.dumps({"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "file_delete", "arguments": {"name": "main.py"}}}).encode()), timeout=20).read()
+time.sleep(12)
+print(urllib.request.urlopen(res + "/json?poll=1&since=all", timeout=20).read().decode())
+PYEOF
+            cat shots/mcp_transcript.txt || true
             adb exec-out screencap -p > shots/11_mcp_after.png || true
             adb shell am force-stop com.sasahussein.pyra || true
             adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen selftest || true

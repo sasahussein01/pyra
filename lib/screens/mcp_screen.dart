@@ -219,7 +219,7 @@ class _McpScreenState extends State<McpScreen> {
                           _stat(context, 'last',
                               _mcp.lastRequestAt == null ? '—' : _clock(_mcp.lastRequestAt!)),
                           const SizedBox(width: 10),
-                          _stat(context, 'method', _mcp.lastMethod ?? '—'),
+                          _stat(context, 'rejected', '${_mcp.rejected}'),
                         ],
                       ),
                       const SizedBox(height: 18),
