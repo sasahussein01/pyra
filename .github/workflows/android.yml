@@ -127,6 +127,32 @@ jobs:
             sleep 6
             adb exec-out screencap -p > shots/04_editor_dark.png
             adb shell cmd uimode night no
+            sleep 4
+            # packages screen
+            adb shell input tap 90 150
+            sleep 3
+            adb shell input tap 285 1077
+            sleep 6
+            adb exec-out screencap -p > shots/05_packages.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            # settings
+            adb shell input tap 90 150
+            sleep 3
+            adb shell input tap 210 1520
+            sleep 5
+            adb exec-out screencap -p > shots/06_settings.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            # about + on-device self test
+            adb shell input tap 90 150
+            sleep 3
+            adb shell input tap 225 1632
+            sleep 5
+            adb exec-out screencap -p > shots/07_about.png
+            adb shell input tap 540 1050
+            sleep 20
+            adb exec-out screencap -p > shots/08_selftest.png
             adb logcat -d > shots/logcat.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
