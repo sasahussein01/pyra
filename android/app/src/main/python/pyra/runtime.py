@@ -227,6 +227,38 @@ def repl_reset():
 # linting and formatting
 
 
+_FLAKE_CODES = {
+    "UnusedImport": "F401",
+    "UnusedVariable": "F841",
+    "UndefinedName": "F821",
+    "UndefinedLocal": "F821",
+    "UndefinedExport": "F822",
+    "RedefinedWhileUnused": "F811",
+    "ImportShadowedByLoopVar": "F402",
+    "ImportStarUsed": "F403",
+    "ImportStarUsage": "F405",
+    "ImportStarNotPermitted": "F406",
+    "FutureFeatureNotDefined": "F407",
+    "LateFutureImport": "F404",
+    "DuplicateArgument": "F831",
+    "MultiValueRepeatedKeyLiteral": "F601",
+    "MultiValueRepeatedKeyVariable": "F602",
+    "TwoStarredExpressions": "F622",
+    "TooManyExpressionsInStarredAssignment": "F621",
+    "IfTuple": "F634",
+    "AssertTuple": "F631",
+    "RaiseNotImplemented": "F901",
+    "ForwardAnnotationSyntaxError": "F722",
+    "StringDotFormatExtraPositionalArguments": "F523",
+    "PercentFormatInvalidFormat": "F501",
+    "BreakOutsideLoop": "F701",
+    "ContinueOutsideLoop": "F702",
+    "DefaultExceptNotLast": "F707",
+    "ReturnOutsideFunction": "F706",
+    "ReturnWithArgsInsideGenerator": "F708",
+}
+
+
 def lint(code, filename="main.py"):
     """pyflakes + the parser's own syntax error, with line and column."""
     import ast
@@ -283,17 +315,22 @@ def lint(code, filename="main.py"):
                     text = message.message % message.message_args
                 except Exception:
                     text = str(message.message)
+                # pyflakes message objects do not carry their F-code; it comes
+                # from the message class.
+                code = _FLAKE_CODES.get(type(message).__name__, "F000")
+                span = 1
+                if message.message_args:
+                    first = str(message.message_args[0])
+                    span = max(len(first.split(".")[0]), 1)
                 found.append(
                     {
                         "line": message.lineno,
                         "col": max(message.col - 1, 0),
-                        "endCol": max(message.col, 1) + len(str(message.message_args[0]))
-                        if message.message_args
-                        else max(message.col, 1),
+                        "endCol": max(message.col, 1) + span,
                         "message": text,
-                        "code": message.code,
+                        "code": code,
                         "severity": "warning"
-                        if message.code in ("F401", "F841")
+                        if code in ("F401", "F841")
                         else "error",
                     }
                 )
@@ -618,5 +655,19 @@ def selftest():
     check(
         "https",
         lambda: _http_json("https://pypi.org/pypi/pyflakes/json")["info"]["version"],
+    )
+    check(
+        "lint",
+        lambda: "%d findings: %s"
+        % (
+            len(json.loads(lint("import os\nprint(undefined_name)\n"))),
+            ", ".join(
+                f["code"] for f in json.loads(lint("import os\nprint(undefined_name)\n"))
+            ),
+        ),
+    )
+    check(
+        "format",
+        lambda: format_code("x=1\ndef  g( a,b ):\n  return a+b\n").replace("\n", "\\n"),
     )
     return json.dumps(results)
