@@ -7,7 +7,7 @@ import 'python.dart';
 
 class Settings {
   Settings({
-    this.editorTheme = 'solarized_dark',
+    this.editorTheme = 'auto',
     this.fontSize = 14.0,
     this.tabSize = 4,
     this.lineNumbers = true,
@@ -38,7 +38,7 @@ class Settings {
       };
 
   factory Settings.fromJson(Map<String, dynamic> json) => Settings(
-        editorTheme: (json['editorTheme'] ?? 'solarized_dark').toString(),
+        editorTheme: (json['editorTheme'] ?? 'auto').toString(),
         fontSize: (json['fontSize'] as num?)?.toDouble() ?? 14.0,
         tabSize: (json['tabSize'] as num?)?.toInt() ?? 4,
         lineNumbers: json['lineNumbers'] != false,

@@ -36,11 +36,13 @@ class _PyraAppState extends State<PyraApp> {
   /// CI (and a share intent later) can ask for a screen by name.
   Future<void> _openRequestedScreen() async {
     final screen = await Pyra.initialScreen();
+    final demo = await Pyra.demoArg();
     final nav = _nav.currentState;
     if (screen.isEmpty || nav == null) return;
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final route = switch (screen) {
-      'packages' => MaterialPageRoute<void>(builder: (_) => const PackagesScreen()),
+      'packages' => MaterialPageRoute<void>(
+          builder: (_) => PackagesScreen(demo: demo)),
       'settings' => MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
       'about' => MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
       'selftest' => MaterialPageRoute<void>(
@@ -101,7 +103,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final c = AppColors.of(context);
-    final palette = EditorPalette.byId(app.settings.editorTheme);
+    final palette = EditorPalette.resolve(
+      app.settings.editorTheme,
+      Theme.of(context).brightness,
+    );
 
     return Scaffold(
       key: _scaffold,
@@ -435,19 +440,11 @@ class _StatusStrip extends StatelessWidget {
                 style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.warn),
               ),
             ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: onErrors,
-            child: Text(
-              app.linting ? 'linting…' : '${app.errors.length} problems',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: app.errorCount > 0 ? c.danger : c.inkSoft,
-              ),
+          if (app.linting)
+            Text(
+              'linting…',
+              style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.inkSoft),
             ),
-          ),
         ],
       ),
     );

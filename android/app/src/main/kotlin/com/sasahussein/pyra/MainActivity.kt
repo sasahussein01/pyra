@@ -130,6 +130,7 @@ class MainActivity : FlutterActivity() {
             }
             // Lets CI open a screen deterministically instead of tapping.
             "initialScreen" -> result.success(intent?.getStringExtra("screen") ?: "")
+            "demoArg" -> result.success(intent?.getStringExtra("demo") ?: "")
             "settings" -> result.success(readSettings())
             "saveSettings" -> {
                 File(filesDir, "settings.json").writeText(call.argument<String>("json") ?: "{}")

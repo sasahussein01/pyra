@@ -90,6 +90,41 @@ class SettingsScreen extends StatelessWidget {
                               spacing: 8,
                               runSpacing: 8,
                               children: [
+                                GestureDetector(
+                                  onTap: () =>
+                                      app.updateSettings((x) => x.editorTheme = 'auto'),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: c.surfaceAlt,
+                                      borderRadius:
+                                          BorderRadius.circular(Radii.sm),
+                                      border: Border.all(
+                                        color: s.editorTheme == 'auto'
+                                            ? c.primary
+                                            : c.line,
+                                        width: s.editorTheme == 'auto' ? 2 : 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.brightness_auto_rounded,
+                                            size: 13, color: c.inkSoft),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Match theme',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 11.5,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                                 for (final palette in EditorPalette.all)
                                   GestureDetector(
                                     onTap: () => app.updateSettings(

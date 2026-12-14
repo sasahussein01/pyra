@@ -19,7 +19,11 @@ class _CatalogEntry {
 /// detail sheet asks pypi.org for the package, and Install downloads and
 /// unpacks the wheel on the device.
 class PackagesScreen extends StatefulWidget {
-  const PackagesScreen({super.key});
+  const PackagesScreen({super.key, this.demo});
+
+  /// A package name passed through the launch intent (`--es demo <name>`) so a
+  /// build check can drive a real install without tapping. Null in normal use.
+  final String? demo;
 
   @override
   State<PackagesScreen> createState() => _PackagesScreenState();
@@ -55,6 +59,13 @@ class _PackagesScreenState extends State<PackagesScreen> {
     }
     await _refreshInstalled();
     if (mounted) setState(() => _loading = false);
+    final demo = widget.demo;
+    if (demo != null && demo.isNotEmpty) {
+      _query.text = demo;
+      setState(() => _filter = demo);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (mounted) await _openPackage(demo, autoInstall: true);
+    }
   }
 
   Future<void> _refreshInstalled() async {
@@ -84,7 +95,7 @@ class _PackagesScreenState extends State<PackagesScreen> {
   bool _isInstalled(String name) =>
       _installed.any((p) => p.name.toLowerCase() == name.toLowerCase());
 
-  Future<void> _openPackage(String name) async {
+  Future<void> _openPackage(String name, {bool autoInstall = false}) async {
     await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -92,6 +103,7 @@ class _PackagesScreenState extends State<PackagesScreen> {
       builder: (_) => _PackageSheet(
         name: name,
         installed: _isInstalled(name),
+        autoInstall: autoInstall,
         onInstalled: _refreshInstalled,
       ),
     );
@@ -376,10 +388,12 @@ class _PackageSheet extends StatefulWidget {
     required this.name,
     required this.installed,
     required this.onInstalled,
+    this.autoInstall = false,
   });
 
   final String name;
   final bool installed;
+  final bool autoInstall;
   final Future<void> Function() onInstalled;
 
   @override
@@ -398,7 +412,9 @@ class _PackageSheetState extends State<_PackageSheet> {
   @override
   void initState() {
     super.initState();
-    _fetch();
+    _fetch().then((_) {
+      if (widget.autoInstall && mounted) _install();
+    });
   }
 
   @override

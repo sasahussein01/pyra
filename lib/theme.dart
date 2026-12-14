@@ -264,6 +264,15 @@ class EditorPalette {
 
   static EditorPalette byId(String id) =>
       all.firstWhere((p) => p.id == id, orElse: () => solarizedDark);
+
+  /// `auto` follows the app theme: a light code surface in light mode and a
+  /// dark one in dark mode, so the switch is not just chrome.
+  static EditorPalette resolve(String id, Brightness brightness) {
+    if (id == 'auto' || id.isEmpty) {
+      return brightness == Brightness.dark ? solarizedDark : solarizedLight;
+    }
+    return byId(id);
+  }
 }
 
 /// App theme. The font is Inter; code is JetBrains Mono, both bundled so the
