@@ -113,6 +113,10 @@ class _HomeScreenState extends State<HomeScreen> {
       app.settings.editorTheme,
       Theme.of(context).brightness,
     );
+    // the controller paints the code, so it needs the current colours and the
+    // current problems before the field builds its spans
+    app.controller.palette = palette;
+    app.controller.errors = app.errors;
 
     return Scaffold(
       key: _scaffold,

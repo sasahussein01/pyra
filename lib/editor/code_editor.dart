@@ -269,6 +269,28 @@ TextSpan buildCodeSpan({
   return TextSpan(style: base.copyWith(color: palette.text), children: spans);
 }
 
+/// A text controller that paints Python with colour and error underlines.
+class CodeTextController extends TextEditingController {
+  CodeTextController({super.text});
+
+  EditorPalette palette = EditorPalette.graphite;
+  List<LintError> errors = const [];
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    return buildCodeSpan(
+      text: text,
+      palette: palette,
+      errors: errors,
+      base: style ?? const TextStyle(),
+    );
+  }
+}
+
 /// The code surface: line numbers, current-line band, syntax colours, error
 /// underlines, and a horizontal scroll so long lines never wrap.
 class CodeEditor extends StatefulWidget {
@@ -283,7 +305,7 @@ class CodeEditor extends StatefulWidget {
     this.onCursorMoved,
   });
 
-  final TextEditingController controller;
+  final CodeTextController controller;
   final EditorPalette palette;
   final double fontSize;
   final bool showLineNumbers;
@@ -658,7 +680,7 @@ class SymbolBar extends StatelessWidget {
     required this.tabSize,
   });
 
-  final TextEditingController controller;
+  final CodeTextController controller;
   final VoidCallback onFormat;
   final VoidCallback onFind;
   final VoidCallback onUndo;
@@ -783,7 +805,7 @@ class EditorShortcuts extends StatelessWidget {
     required this.child,
   });
 
-  final TextEditingController controller;
+  final CodeTextController controller;
   final int tabSize;
   final Widget child;
 

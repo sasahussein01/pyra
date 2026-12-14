@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'editor/code_editor.dart';
+
 import 'python.dart';
 
 class Settings {
@@ -81,7 +83,7 @@ except Exception as exc:
 /// Everything the UI reads and writes. One instance, passed down through
 /// [AppScope].
 class AppState extends ChangeNotifier {
-  final TextEditingController controller = TextEditingController(text: kSampleCode);
+  final CodeTextController controller = CodeTextController(text: kSampleCode);
 
   Settings settings = Settings();
   String fileName = 'main.py';
