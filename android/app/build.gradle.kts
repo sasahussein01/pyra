@@ -36,7 +36,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         ndk {
-            abiFilters += pyAbis
+            // Flutter's own defaults would add armeabi-v7a, which this Python
+            // build does not support, so replace the set instead of appending.
+            abiFilters.clear()
+            abiFilters.addAll(pyAbis)
         }
     }
 
