@@ -1,0 +1,135 @@
+name: tkapp
+
+# Route one, second milestone: a window drawn by Tk itself, on the device.
+#
+# Builds AndroWish's Tcl/Tk 8.6.10 + SDL2/AGG sources for arm64-v8a and
+# x86_64, compiles a 40-line wish (tkapp/native/tkprobe.c) into libmain.so,
+# and puts them in a small app whose activity hosts SDL. If Tk draws, the
+# screenshot shows a Tk window with Tk's own widgets in it.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tkapp/**'
+      - 'scripts/ci_tkapp.sh'
+      - '.github/workflows/tkapp.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: fetch androwish sources
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/logs"
+          cd /tmp
+          curl -sSL -o aw.tar.gz https://androwish.org/download/androwish-8e9d986cd1.tar.gz
+          tar xzf aw.tar.gz
+          AW=$(ls -d /tmp/androwish* | head -1)
+          echo "AW=$AW" >> "$GITHUB_ENV"
+
+      - name: build the libraries and libmain for arm64-v8a and x86_64
+        run: |
+          set +e
+          NDK=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "using ndk $NDK"
+          cd "$AW"
+
+          # Tk reads its script library from a compiled-in path; make that path
+          # the app's own files directory, where the activity unpacks assets.
+          sed -i 's#-DTK_LIBRARY="/assets/sdl2tk8.6"#-DTK_LIBRARY="/data/data/com.sasahussein.tkprobe/files/tk8.6"#' jni/sdl2tk/tk-config.mk
+          grep -n "TK_LIBRARY" jni/sdl2tk/tk-config.mk
+
+          mkdir -p jni/tkprobe
+          cp "$GITHUB_WORKSPACE/tkapp/native/tkprobe.c" jni/tkprobe/
+          cp "$GITHUB_WORKSPACE/tkapp/native/Android.mk" jni/tkprobe/
+
+          cat > jni/Android.tk.mk <<'MKEOF'
+          JNI_DIR := $(call my-dir)
+          include $(JNI_DIR)/freetype/Android.mk
+          include $(JNI_DIR)/SDL2/Android.mk
+          include $(JNI_DIR)/tcl/Android.mk
+          include $(JNI_DIR)/sdl2tk/Android.mk
+          include $(JNI_DIR)/tkprobe/Android.mk
+          MKEOF
+
+          cat > jni/Application.tk.mk <<'MKEOF'
+          APP_PLATFORM := android-21
+          APP_ABI := arm64-v8a x86_64
+          APP_ALLOW_MISSING_DEPS := true
+          MKEOF
+
+          "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=./jni/Android.tk.mk \
+            NDK_APPLICATION_MK=./jni/Application.tk.mk \
+            APP_ABI="arm64-v8a x86_64" -j4 > /tmp/ndk.log 2>&1
+          rc=$?
+          echo "ndk-build exit $rc"
+          cp /tmp/ndk.log "$GITHUB_WORKSPACE/logs"/ndk-build.log
+          tail -30 /tmp/ndk.log
+          grep -n -m8 -iE "error:|undefined reference|No such file" /tmp/ndk.log
+          for f in $(find "$AW/libs" -name "*.so" 2>/dev/null); do
+            echo "$f $(stat -c%s $f)"
+          done | tee "$GITHUB_WORKSPACE/logs"/libs.txt
+          test "$rc" -eq 0
+
+      - name: assemble the app
+        run: |
+          set -e
+          APP="$GITHUB_WORKSPACE/tkapp/app/src/main"
+          mkdir -p "$APP/java/org/libsdl/app" "$APP/assets"
+          cp "$AW/jni/SDL2/android-project/src/org/libsdl/app/SDLActivity.java" "$APP/java/org/libsdl/app/"
+          for abi in arm64-v8a x86_64; do
+            mkdir -p "$APP/jniLibs/$abi"
+            cp "$AW"/libs/$abi/*.so "$APP/jniLibs/$abi/"
+          done
+          ls -la "$APP"/jniLibs/*/
+          cp -r "$AW/jni/tcl/library" "$APP/assets/tcl8.6"
+          cp -r "$AW/jni/sdl2tk/library" "$APP/assets/tk8.6"
+          du -sh "$APP/assets/tcl8.6" "$APP/assets/tk8.6"
+          cd "$GITHUB_WORKSPACE/tkapp"
+          gradle --no-daemon assembleDebug > /tmp/gradle.log 2>&1 || {
+            echo "gradle failed"; tail -60 /tmp/gradle.log; cp /tmp/gradle.log "$GITHUB_WORKSPACE/logs"/; exit 1; }
+          cp /tmp/gradle.log "$GITHUB_WORKSPACE/logs"/
+          find . -name "*.apk" -exec ls -la {} \;
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/tkprobe.apk"
+
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: tk on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci_tkapp.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tkapp
+          path: |
+            logs
+            shots
+          if-no-files-found: warn
