@@ -323,6 +323,15 @@ ThemeData buildTheme(Brightness brightness) {
       surface: c.surface,
       error: c.danger,
       onPrimary: c.onPrimary,
+      // Material's defaults are tinted; every container colour in this app is
+      // neutral so nothing picks up a stray blue.
+      secondaryContainer: c.primarySoft,
+      onSecondaryContainer: c.ink,
+      primaryContainer: c.primarySoft,
+      onPrimaryContainer: c.ink,
+      tertiaryContainer: c.primarySoft,
+      onTertiaryContainer: c.ink,
+      surfaceContainerHighest: c.surfaceAlt,
     ),
     textTheme: text.copyWith(
       headlineSmall: text.headlineSmall?.copyWith(

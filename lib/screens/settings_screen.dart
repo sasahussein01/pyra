@@ -55,6 +55,19 @@ class SettingsScreen extends StatelessWidget {
                           showSelectedIcon: false,
                           style: ButtonStyle(
                             visualDensity: VisualDensity.compact,
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? c.ink
+                                  : c.surface,
+                            ),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? c.surface
+                                  : c.inkSoft,
+                            ),
+                            side: WidgetStatePropertyAll(
+                              BorderSide(color: c.line),
+                            ),
                             textStyle: WidgetStatePropertyAll(
                               TextStyle(fontFamily: 'Inter', fontSize: 12),
                             ),
@@ -212,6 +225,19 @@ class SettingsScreen extends StatelessWidget {
                           showSelectedIcon: false,
                           style: ButtonStyle(
                             visualDensity: VisualDensity.compact,
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? c.ink
+                                  : c.surface,
+                            ),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? c.surface
+                                  : c.inkSoft,
+                            ),
+                            side: WidgetStatePropertyAll(
+                              BorderSide(color: c.line),
+                            ),
                             textStyle: WidgetStatePropertyAll(
                               TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12),
                             ),
