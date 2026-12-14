@@ -63,6 +63,12 @@ cat shots/mcp_transcript.txt
 
 adb exec-out screencap -p > shots/11_mcp_after.png
 
+# ---- tkinter: run the demo the agent wrote over MCP
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen console --es demo tk_demo.py
+sleep 30
+adb exec-out screencap -p > shots/12_tk_window.png
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

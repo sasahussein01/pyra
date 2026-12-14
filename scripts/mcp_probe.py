@@ -39,6 +39,40 @@ post({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
       "params": {"name": "run_code",
                  "arguments": {"code": "total = 6*7\nprint('answer', total)\n",
                                "name": "mcp_demo.py"}}})
+TK_DEMO = """import tkinter as tk
+
+root = tk.Tk()
+root.title("Tk on Pyra")
+root.geometry("360x420")
+
+tk.Label(root, text="Hello from tkinter", font=("", 16, "bold")).pack(pady=10)
+tk.Label(root, text="Running inside the app, no X server.").pack()
+
+frame = tk.Frame(root)
+frame.pack(pady=8)
+name = tk.Entry(frame)
+name.insert(0, "Mostafa")
+name.pack(pady=4)
+tk.Button(frame, text="Greet", command=lambda: result.config(text="Hello " + name.get())).pack()
+
+result = tk.Label(root, text="press the button")
+result.pack(pady=6)
+
+canvas = tk.Canvas(root, width=300, height=170)
+canvas.pack(pady=8)
+canvas.create_rectangle(10, 10, 150, 90)
+canvas.create_oval(170, 20, 280, 110)
+canvas.create_line(10, 130, 280, 130)
+canvas.create_text(20, 145, text="canvas", anchor="w")
+
+tk.Button(root, text="Close", command=root.destroy).pack(pady=6)
+root.mainloop()
+"""
+
+post({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+      "params": {"name": "file_write",
+                 "arguments": {"name": "tk_demo.py", "content": TK_DEMO}}})
+
 # unsigned probe: the app must refuse this one
 urllib.request.urlopen(urllib.request.Request(
     cmd,

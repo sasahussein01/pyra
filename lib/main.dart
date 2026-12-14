@@ -35,11 +35,17 @@ class _PyraAppState extends State<PyraApp> {
     _state.boot().then((_) => _openRequestedScreen());
   }
 
+  String _consoleCode = '';
+
   /// CI (and a share intent later) can ask for a screen by name.
   Future<void> _openRequestedScreen() async {
     final screen = await Pyra.initialScreen();
     final demo = await Pyra.demoArg();
     final mcpCode = await Pyra.mcpCodeArg();
+    if (screen == 'console' && demo.isNotEmpty) {
+      final text = await Pyra.readFile(demo);
+      _consoleCode = text.isEmpty ? _state.controller.text : text;
+    }
     if (mcpCode.isNotEmpty) McpService.instance.configure(mcpCode);
     final nav = _nav.currentState;
     if (screen.isEmpty || nav == null) return;
@@ -57,8 +63,8 @@ class _PyraAppState extends State<PyraApp> {
           builder: (_) => McpScreen(autoStart: mcpCode.isNotEmpty)),
       'console' => MaterialPageRoute<void>(
           builder: (_) => RunScreen(
-                code: _state.controller.text,
-                fileName: _state.fileName,
+                code: _consoleCode,
+                fileName: demo.isEmpty ? _state.fileName : demo,
               )),
       _ => null,
     };
