@@ -44,11 +44,14 @@ jobs:
             flutter build apk --release --target-platform android-arm64 \
               --dart-define=PYRA_BUILD="$(git rev-parse --short HEAD)"
           }
-          if ! attempt; then
-            echo "first attempt failed, retrying in 45 seconds"
-            sleep 45
-            attempt
-          fi
+          # Shared runners get rate-limited by Maven Central often enough that a
+          # single red run is normal. Paused retries turn it into a build.
+          for i in 1 2 3; do
+            if attempt; then exit 0; fi
+            echo "attempt $i failed, retrying in 60 seconds"
+            sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: pyra-apk
@@ -83,7 +86,13 @@ jobs:
       - name: build debug apk for the emulator (x86_64)
         env:
           ORG_GRADLE_PROJECT_pyAbis: x86_64
-        run: flutter build apk --debug --target-platform android-x64
+        run: |
+          for i in 1 2 3; do
+            if flutter build apk --debug --target-platform android-x64; then exit 0; fi
+            echo "attempt $i failed, retrying in 60 seconds"
+            sleep 60
+          done
+          exit 1
       - name: enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
