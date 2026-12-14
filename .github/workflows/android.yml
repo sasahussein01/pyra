@@ -131,7 +131,13 @@ jobs:
             sleep 4
             # Screens are opened by name through the launch intent, so these
             # captures do not depend on guessing tap coordinates.
-            for screen in packages settings files repl; do
+            # packages: opens a real package and installs it, so the frame
+            # carries an actual download log
+            adb shell am force-stop com.sasahussein.pyra
+            adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen packages --es demo pyfiglet
+            sleep 40
+            adb exec-out screencap -p > shots/05_packages_install.png
+            for screen in settings files repl; do
               adb shell am force-stop com.sasahussein.pyra
               adb shell am start -n com.sasahussein.pyra/.MainActivity --es screen $screen
               sleep 14
