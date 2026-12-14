@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update -qq || true
           sudo apt-get install -y -qq gcc-aarch64-linux-gnu
           docker run --privileged --rm tonistiigi/binfmt --install arm64
-          docker run --rm --platform linux/arm64 arm64v8/ubuntu:24.04 uname -m
+          docker run --rm --platform linux/arm64 arm64v8/ubuntu:latest uname -m
           NDK=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
           echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
           echo "using ndk $NDK"
@@ -74,7 +74,7 @@ jobs:
             echo "===== tclsh built for aarch64, executed on arm64"
             docker run --rm --platform linux/arm64 -v /tmp/tclroot:/t \
               -e LD_LIBRARY_PATH=/t/opt/tcl/lib -e TCL_LIBRARY=/t/opt/tcl/lib/tcl8.6 \
-              arm64v8/ubuntu:24.04 /t/opt/tcl/bin/tclsh8.6 /t/probe.tcl 2>&1
+              arm64v8/ubuntu:latest /t/opt/tcl/bin/tclsh8.6 /t/probe.tcl 2>&1
             echo "exit $?"
           } | tee "$GITHUB_WORKSPACE/logs"/tcl-run-arm64.txt
           exit 0
