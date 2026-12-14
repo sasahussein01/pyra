@@ -8,6 +8,11 @@ mkdir -p shots
 APK=build/app/outputs/flutter-apk/app-debug.apk
 PKG=com.sasahussein.pyra
 
+# Under software rendering the emulator's launcher occasionally ANRs and its
+# dialog lands on top of every capture. Hide system error dialogs so the frames
+# show the app; the app's own failures still reach logcat, which is captured.
+adb shell settings put global hide_error_dialogs 1
+
 adb install -r "$APK"
 adb shell am start -n $PKG/.MainActivity
 sleep 45
