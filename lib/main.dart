@@ -5,7 +5,9 @@ import 'app_state.dart';
 import 'editor/code_editor.dart';
 import 'glass.dart';
 import 'python.dart';
+import 'mcp/mcp_service.dart';
 import 'screens/files_screen.dart';
+import 'screens/mcp_screen.dart';
 import 'screens/packages_screen.dart';
 import 'screens/repl_screen.dart';
 import 'screens/run_screen.dart';
@@ -37,6 +39,8 @@ class _PyraAppState extends State<PyraApp> {
   Future<void> _openRequestedScreen() async {
     final screen = await Pyra.initialScreen();
     final demo = await Pyra.demoArg();
+    final mcpCode = await Pyra.mcpCodeArg();
+    if (mcpCode.isNotEmpty) McpService.instance.configure(mcpCode);
     final nav = _nav.currentState;
     if (screen.isEmpty || nav == null) return;
     await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -49,6 +53,8 @@ class _PyraAppState extends State<PyraApp> {
           builder: (_) => const AboutScreen(autoRun: true)),
       'repl' => MaterialPageRoute<void>(builder: (_) => const ReplScreen()),
       'files' => MaterialPageRoute<void>(builder: (_) => const FilesScreen()),
+      'mcp' => MaterialPageRoute<void>(
+          builder: (_) => McpScreen(autoStart: mcpCode.isNotEmpty)),
       'console' => MaterialPageRoute<void>(
           builder: (_) => RunScreen(
                 code: _state.controller.text,
@@ -761,6 +767,12 @@ class _AppDrawer extends StatelessWidget {
               item(Icons.inventory_2_outlined, 'PyPI packages', () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const PackagesScreen()),
+                );
+              }),
+              section('Automation'),
+              item(Icons.hub_outlined, 'MCP server', () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const McpScreen()),
                 );
               }),
               section('Tools'),

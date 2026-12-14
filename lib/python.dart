@@ -215,6 +215,9 @@ class Pyra {
   static Future<String> initialScreen() async =>
       (await _method.invokeMethod<String>('initialScreen')) ?? '';
 
+  static Future<String> mcpCodeArg() async =>
+      (await _method.invokeMethod<String>('mcpCode')) ?? '';
+
   static Future<String> demoArg() async =>
       (await _method.invokeMethod<String>('demoArg')) ?? '';
 
