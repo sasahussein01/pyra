@@ -83,6 +83,10 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.12"
+        // The pip step runs a host CPython of the same minor version; the CI
+        // image does not ship 3.12 by default, so the workflow installs it and
+        // we point at it explicitly.
+        buildPython("python3.12")
         pip {
             // Compiled for Android by Chaquopy's wheel repository: these are
             // real native builds, not pure-Python stand-ins.
