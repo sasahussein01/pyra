@@ -23,11 +23,20 @@ object TclRender {
         val id = o.optInt("id", 0)
         val opts = o.optJSONObject("opts") ?: JSONObject()
         return when (o.optString("op")) {
-            "window" -> listOf(
-                "set ::pyra($id) [toplevel .w$id]",
-                "wm title \$::pyra($id) ${q(opts.optString("title", "Pyra"))}",
-                "wm geometry \$::pyra($id) ${q(opts.optString("geometry", ""))}",
-            ).filter { !it.endsWith("\"\"") }
+            "window" -> {
+                val geometry = opts.optString("geometry", "")
+                val place = if (geometry.isNotEmpty()) {
+                    "wm geometry \$::pyra($id) ${q(geometry)}"
+                } else {
+                    "wm geometry \$::pyra($id) \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
+                }
+                listOf(
+                    "if {![winfo exists .w$id]} {toplevel .w$id}",
+                    "set ::pyra($id) .w$id",
+                    "wm title \$::pyra($id) ${q(opts.optString("title", "Pyra"))}",
+                    place,
+                )
+            }
             "widget" -> listOfNotNull(widget(id, o, opts))
             "geometry" -> geometry(id, o, opts)
             "value" -> value(id, o.optString("value", ""))
@@ -70,7 +79,7 @@ object TclRender {
         }
         if (kind == "Button") parts.append(" -command {::pyra_fire $id}")
         parts.append("]")
-        return parts.toString()
+        return "if {[winfo exists $parent]} {" + parts.toString() + "}"
     }
 
     private fun geometry(id: Int, o: JSONObject, opts: JSONObject): List<String> {
@@ -83,7 +92,7 @@ object TclRender {
             if (opts.optBoolean("expand", false)) args.append(" -expand 1")
             if (opts.has("padx")) args.append(" -padx ${opts.optInt("padx")}")
             if (opts.has("pady")) args.append(" -pady ${opts.optInt("pady")}")
-            return listOf("pack $w$args")
+            return listOf("catch {pack $w$args}")
         }
         if (manager == "grid") {
             if (opts.has("row")) args.append(" -row ${opts.optInt("row")}")
@@ -91,12 +100,12 @@ object TclRender {
             if (opts.has("padx")) args.append(" -padx ${opts.optInt("padx")}")
             if (opts.has("pady")) args.append(" -pady ${opts.optInt("pady")}")
             opts.optString("sticky", "").let { if (it.isNotEmpty()) args.append(" -sticky $it") }
-            return listOf("grid $w$args")
+            return listOf("catch {grid $w$args}")
         }
         if (opts.has("x") || opts.has("y")) {
             args.append(" -x ${opts.optInt("x")} -y ${opts.optInt("y")}")
         }
-        return listOf("place $w$args")
+        return listOf("catch {place $w$args}")
     }
 
     private fun value(id: Int, value: String): List<String> {
