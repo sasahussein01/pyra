@@ -167,7 +167,13 @@ if sys.argv[1:] == ['keyboard']:
         enter('if%sTrue:')
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         enter('pass')
-        text = wait_for('editor_keys_demo.py', 'if True:')
+        # Wait for the saved file to hold the indented body, not just the if.
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            text = read_workspace('editor_keys_demo.py')
+            if re.search(r'\n[ \t]+pass', text):
+                break
+            time.sleep(.5)
         lines = text.split('\n')
         index = next(i for i, line in enumerate(lines) if line.strip() == 'if True:')
         assert index + 1 < len(lines), text
@@ -298,6 +304,9 @@ if sys.argv[1:] == ['extras']:
         tap('Menu')
         tap('Run selection')
         time.sleep(3.5)
+        # The console has a Copy all control; the editor does not. Without it
+        # the source text itself would satisfy the check below.
+        expect('Copy all')
         see('alpha only')
         text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
         # The source prints "beta" + " line", so the words only appear together
