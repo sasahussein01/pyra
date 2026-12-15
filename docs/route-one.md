@@ -150,5 +150,11 @@ What shipping either one means for the download: the four libraries plus
 libmain.so add about 6 MB compressed, and the Tcl/Tk script libraries about
 1.5 MB.
 
-Neither path is started. This is a product decision (a new screen and a bigger
-download), so it goes to main rather than being taken here.
+Path b is built and shipping: `TkActivity` (SDLActivity) starts Tk, the layer's
+JSON goes through `TclRender` to `nativeEval`, and `Settings -> Real Tk window`
+picks the renderer. It is off by default, and if Tk fails to start the layer
+falls back to Flutter without the script noticing.
+
+Path a is the next step, unchanged: `_tkinter` built against Chaquopy's CPython
+3.12 headers, so a script's calls reach Tk directly instead of through the JSON
+layer. It stays the week-shaped piece and the one that can fail late.
