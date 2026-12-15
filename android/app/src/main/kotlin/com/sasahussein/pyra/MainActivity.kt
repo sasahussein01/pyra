@@ -326,6 +326,7 @@ class MainActivity : FlutterActivity() {
                             val runId = call.argument<String>("runId") ?: ""
                             module().callAttr("run", runId, code, name).toString()
                         }
+                        "moduleExports" -> module().callAttr("module_exports", call.argument<String>("name") ?: "").toString()
                         "lint" -> module().callAttr(
                             "lint",
                             call.argument<String>("code") ?: "",

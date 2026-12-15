@@ -108,6 +108,56 @@ def describe():
     return json.dumps(info)
 
 
+def module_exports(name):
+    """Read known exports from the installed module's source without importing it."""
+    import ast
+    import importlib.machinery
+    import zipimport
+
+    parts = name.split(".")
+    if not parts or not all(part.isidentifier() for part in parts):
+        return "[]"
+    path = None
+    spec = None
+    try:
+        for i in range(len(parts)):
+            spec = importlib.machinery.PathFinder.find_spec(".".join(parts[:i + 1]), path)
+            if spec is None:
+                return "[]"
+            path = spec.submodule_search_locations
+            if i + 1 < len(parts) and path is None:
+                return "[]"
+        if not isinstance(spec.loader, (importlib.machinery.SourceFileLoader, zipimport.zipimporter)):
+            return "[]"
+        source = spec.loader.get_source(name)
+        if not source or len(source) > 1_000_000:
+            return "[]"
+        tree = ast.parse(source)
+    except (ImportError, OSError, SyntaxError, ValueError):
+        return "[]"
+    entries = set()
+    explicit = None
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            entries.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            entries.update(a.asname or a.name.split(".")[0] for a in node.names if a.name != "*")
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    entries.add(target.id)
+                    if target.id == "__all__":
+                        try:
+                            raw = ast.literal_eval(node.value)
+                            if isinstance(raw, (list, tuple)) and all(isinstance(v, str) for v in raw):
+                                explicit = raw
+                        except (ValueError, TypeError, SyntaxError):
+                            pass
+    values = explicit if explicit is not None else entries
+    return json.dumps(sorted(v for v in values if v.isidentifier() and not v.startswith("_")))
+
+
 # --------------------------------------------------------------------------
 # running code
 

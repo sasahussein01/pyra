@@ -76,6 +76,28 @@ if sys.argv[1:] == ['about']:
     shot('45_about_license')
     raise SystemExit
 
+if sys.argv[1:] == ['imports']:
+    adb('shell', 'input', 'tap', '181', '406')
+    time.sleep(2)
+    enter('import%s')
+    expect('Python imports')
+    shot('54_ranked_imports')
+    enter('req')
+    shot('55_import_filtered')
+    tap('requests')
+    time.sleep(1.3)
+    assert 'import requests' in read_workspace('imports_demo.py')
+    shot('56_import_completed')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
+    enter('from%sjson%simport%sdu')
+    expect('Exports in json')
+    shot('57_export_filtered')
+    tap('dumps')
+    time.sleep(1.3)
+    assert 'from json import dumps' in read_workspace('imports_demo.py')
+    shot('58_export_completed')
+    raise SystemExit
+
 if sys.argv[1:] == ['keyboard']:
     # Start with the empty line below the unique local function declaration.
     adb('shell', 'input', 'tap', '181', '407')

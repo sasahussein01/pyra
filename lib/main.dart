@@ -216,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           key: _editorKey,
                           controller: app.controller,
                           document: app.fileName,
+                          modules: (app.python['stdlibModules'] as List? ?? const []).whereType<String>(),
                           autoIndent: app.settings.autoIndent,
                           palette: palette,
                           fontSize: app.settings.fontSize,
@@ -229,8 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              CompletionBar(controller: app.controller,
-                modules: (app.python['stdlibModules'] as List? ?? const []).whereType<String>()),
+              CompletionBar(controller: app.controller),
               _StatusStrip(cursor: _cursor),
               _ErrorBadge(
                 count: app.errorCount,

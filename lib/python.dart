@@ -164,6 +164,11 @@ class Pyra {
   static Future<void> sendInput(String runId, String text) =>
       _method.invokeMethod('input', {'runId': runId, 'text': text});
 
+  static Future<List<String>> moduleExports(String name) async {
+    final raw = await _method.invokeMethod<String>('moduleExports', {'name': name});
+    return (jsonDecode(raw ?? '[]') as List).whereType<String>().toList();
+  }
+
   static Future<List<LintError>> lint(String code, String name) async {
     final raw = await _method.invokeMethod<String>('lint', {'code': code, 'name': name});
     final list = jsonDecode(raw ?? '[]');

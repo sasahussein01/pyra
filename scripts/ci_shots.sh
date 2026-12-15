@@ -152,6 +152,14 @@ sleep 17
 python3 scripts/file_tree_probe.py keyboard > shots/keyboard_probe.txt 2>&1
 if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/53_keyboard_probe_stopped.png; fi
 
+# ---- ranked/filtered import suggestions and actual inserted source
+adb shell am force-stop $PKG
+printf '# Import suggestions\n\n\n' | adb shell run-as $PKG sh -c '"cat > files/scripts/imports_demo.py"'
+adb shell am start -n $PKG/.MainActivity --es file imports_demo.py
+sleep 14
+python3 scripts/file_tree_probe.py imports > shots/import_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/59_import_probe_stopped.png; fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

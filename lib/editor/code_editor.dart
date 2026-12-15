@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -341,6 +343,7 @@ class CodeEditor extends StatefulWidget {
     required this.showLineNumbers,
     required this.document,
     this.autoIndent = true,
+    this.modules = const [],
     required this.errors,
     this.tabSize = 4,
     this.onCursorMoved,
@@ -351,6 +354,7 @@ class CodeEditor extends StatefulWidget {
   final double fontSize;
   final bool showLineNumbers;
   final String document;
+  final Iterable<String> modules;
   final bool autoIndent;
   final List<LintError> errors;
   final int tabSize;
@@ -369,6 +373,7 @@ class TextCursor {
 class CodeEditorState extends State<CodeEditor> {
   final ScrollController _textScroll = ScrollController();
   final ScrollController _gutterScroll = ScrollController();
+  final ScrollController _horizontal = ScrollController();
   final FocusNode focusNode = FocusNode();
   final UndoHistoryController undoHistory = UndoHistoryController();
 
@@ -398,6 +403,7 @@ class CodeEditorState extends State<CodeEditor> {
     _textScroll.removeListener(_syncGutter);
     _textScroll.dispose();
     _gutterScroll.dispose();
+    _horizontal.dispose();
     focusNode.dispose();
     undoHistory.dispose();
     super.dispose();
@@ -471,7 +477,7 @@ class CodeEditorState extends State<CodeEditor> {
     };
 
     return AnimatedBuilder(
-      animation: Listenable.merge([widget.controller, _textScroll]),
+      animation: Listenable.merge([widget.controller, _textScroll, _horizontal, focusNode]),
       builder: (context, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -484,7 +490,7 @@ class CodeEditorState extends State<CodeEditor> {
             final available = constraints.maxWidth - gutterWidth;
             final contentWidth = math.max(wanted, available);
 
-            return Row(
+            return Stack(children: [Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.showLineNumbers)
@@ -546,6 +552,7 @@ class CodeEditorState extends State<CodeEditor> {
                   child: ClipRect(
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
+                      controller: _horizontal,
                       child: SizedBox(
                         width: contentWidth,
                         height: constraints.maxHeight,
@@ -623,7 +630,14 @@ class CodeEditorState extends State<CodeEditor> {
                   ),
                 ),
               ],
-            );
+            ),
+            if (focusNode.hasFocus)
+              _ImportPopup(controller: widget.controller, modules: widget.modules,
+                lineHeight: _lineHeight, charWidth: charW, gutter: gutterWidth + _padH,
+                topPadding: _padV, verticalOffset: _textScroll.hasClients ? _textScroll.offset : 0,
+                horizontalOffset: _horizontal.hasClients ? _horizontal.offset : 0,
+                width: constraints.maxWidth, height: constraints.maxHeight),
+            ]);
           },
         );
       },
@@ -898,10 +912,114 @@ class _CodeInputFormatter extends TextInputFormatter {
   }
 }
 
-class CompletionBar extends StatelessWidget {
-  const CompletionBar({super.key, required this.controller, required this.modules});
+class _ImportPopup extends StatefulWidget {
+  const _ImportPopup({required this.controller, required this.modules, required this.lineHeight,
+    required this.charWidth, required this.gutter, required this.topPadding, required this.verticalOffset,
+    required this.horizontalOffset, required this.width, required this.height});
   final CodeTextController controller;
   final Iterable<String> modules;
+  final double lineHeight, charWidth, gutter, topPadding, verticalOffset, horizontalOffset, width, height;
+
+  @override
+  State<_ImportPopup> createState() => _ImportPopupState();
+}
+
+class _ImportPopupState extends State<_ImportPopup> {
+  static final _catalog = _load();
+  static final Map<String, Future<List<Map<String, dynamic>>>> _exports = {};
+  static final _imports = _catalog.then((data) =>
+      (data['imports'] as List? ?? const []).whereType<Map<String, dynamic>>().toList());
+
+  static Future<Map<String, dynamic>> _load() async {
+    try {
+      final asset = await rootBundle.load('assets/import_catalog.json.gz');
+      return jsonDecode(utf8.decode(gzip.decode(asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes)))) as Map<String, dynamic>;
+    } catch (_) { return const {}; }
+  }
+
+  static Future<List<Map<String, dynamic>>> _knownExports(String source) async {
+    var names = const <String>[];
+    try { names = await Pyra.moduleExports(source); } catch (_) {}
+    if (names.isEmpty) {
+      final data = await _catalog;
+      final table = data['stdlib_exports'] as Map?;
+      names = (table?[source] as List? ?? const []).whereType<String>().toList();
+    }
+    return [for (final name in names) {'module': name, 'project': source}];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.controller.value;
+    if (!value.selection.isValid || !value.selection.isCollapsed || widget.width < 140) return const SizedBox.shrink();
+    final cursor = value.selection.end;
+    final before = value.text.substring(0, cursor);
+    final line = before.substring(before.lastIndexOf('\n') + 1);
+    final from = RegExp(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+([\w]*)$').firstMatch(line);
+    final direct = RegExp(r'^\s*(?:import|from)\s+([A-Za-z_\w]*)$').firstMatch(line);
+    if (from == null && direct == null) return const SizedBox.shrink();
+    final prefix = from?.group(2) ?? direct!.group(1)!;
+    final source = from?.group(1);
+    final y = widget.topPadding + '\n'.allMatches(before).length * widget.lineHeight - widget.verticalOffset;
+    if (y < -widget.lineHeight || y >= widget.height) return const SizedBox.shrink();
+    final width = math.min(290.0, widget.width - 12);
+    final x = (widget.gutter + (line.length - prefix.length) * widget.charWidth - widget.horizontalOffset)
+        .clamp(6.0, widget.width - width - 6).toDouble();
+    final below = widget.height - y - widget.lineHeight;
+    final down = below >= 95 || y < 100;
+    final maxHeight = math.min(210.0, down ? below - 4 : y - 4);
+    if (maxHeight < 55) return const SizedBox.shrink();
+    final future = source == null ? _imports : (_exports[source] ??= _knownExports(source));
+    return Positioned(left: x, width: width, top: down ? y + widget.lineHeight : null,
+      bottom: down ? null : widget.height - y,
+      child: FutureBuilder<List<Map<String, dynamic>>>(future: future, builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        final items = <String, String>{};
+        for (final row in snapshot.data ?? const []) {
+          final name = row['module'] as String;
+          if (name.startsWith(prefix) && name != prefix) items[name] = row['project'] as String;
+          if (items.length == 20) break;
+        }
+        if (source == null && items.length < 20) {
+          for (final name in widget.modules) {
+            if (!name.startsWith('_') && name.startsWith(prefix) && name != prefix) items.putIfAbsent(name, () => 'Standard library');
+            if (items.length == 20) break;
+          }
+        }
+        if (items.isEmpty) return const SizedBox.shrink();
+        final c = AppColors.of(context);
+        return Material(color: c.surface, elevation: 6, shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12), side: BorderSide(color: c.line)), clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(constraints: BoxConstraints(maxHeight: maxHeight), child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 4), child: Row(children: [
+              Icon(Icons.code_rounded, size: 14, color: c.inkSoft), const SizedBox(width: 6),
+              Expanded(child: Text(source == null ? 'Python imports' : 'Exports in $source',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.inkSoft))),
+            ])),
+            Flexible(child: ListView.builder(shrinkWrap: true, padding: EdgeInsets.zero, itemCount: items.length,
+              itemBuilder: (context, index) {
+                final entry = items.entries.elementAt(index);
+                return InkWell(onTap: () {
+                  final begin = cursor - prefix.length;
+                  final tail = RegExp(r'^[A-Za-z_0-9]*').stringMatch(value.text.substring(cursor))!.length;
+                  widget.controller.value = TextEditingValue(text: value.text.replaceRange(begin, cursor + tail, entry.key),
+                    selection: TextSelection.collapsed(offset: begin + entry.key.length));
+                }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [
+                  Expanded(child: Text(entry.key, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12, color: c.ink))),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(entry.value, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: c.inkSoft))),
+                ])));
+              })),
+          ])),
+        );
+      }),
+    );
+  }
+}
+
+class CompletionBar extends StatelessWidget {
+  const CompletionBar({super.key, required this.controller});
+  final CodeTextController controller;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
@@ -913,7 +1031,8 @@ class CompletionBar extends StatelessWidget {
       final line = before.substring(before.lastIndexOf('\n') + 1);
       final prefix = RegExp(r'[A-Za-z_][A-Za-z_0-9]*$').stringMatch(line);
       if (prefix == null || prefix.length < 2 || line.trimLeft().startsWith('#')) return const SizedBox.shrink();
-      final imports = RegExp(r'^\s*(?:from|import)\s+[^#]*$').hasMatch(line) && !line.contains(' import ');
+      final imports = RegExp(r'^\s*(?:from|import)\s').hasMatch(line);
+      if (imports) return const SizedBox.shrink();
       final palette = controller.palette;
       final excluded = tokenizePython(value.text, palette)
           .where((token) => token.color == palette.comment || token.color == palette.string).toList();
@@ -921,8 +1040,8 @@ class CompletionBar extends StatelessWidget {
       if (excluded.any((token) => token.start <= prefixStart && prefixStart < token.end)) {
         return const SizedBox.shrink();
       }
-      final pool = imports ? modules.toSet() : <String>{..._builtins, ..._keywords};
-      if (!imports) {
+      final pool = <String>{..._builtins, ..._keywords};
+      {
         for (final match in RegExp(r'\b[A-Za-z_][A-Za-z_0-9]*\b').allMatches(value.text)) {
           if (match.start != prefixStart && !excluded.any((token) => token.start <= match.start && match.start < token.end)) {
             pool.add(match.group(0)!);
