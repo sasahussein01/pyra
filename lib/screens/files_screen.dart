@@ -76,8 +76,29 @@ class _FilesScreenState extends State<FilesScreen> {
     await _action(() => folder ? Pyra.createFolder(_path(leaf)) : app.newFile(_path(leaf)));
   }
 
+  Future<void> _import() async {
+    await _action(() async {
+      final doc = await Pyra.importScript();
+      if (!mounted || doc == null) return;
+      final name = await _askName('Import into workspace', initial: doc['name'] as String);
+      if (!mounted || name == null) return;
+      final path = _path(name.toLowerCase().endsWith('.py') ? name : '$name.py');
+      await Pyra.createFile(path, doc['content'] as String);
+    });
+  }
+
   Future<void> _change(ScriptFile entry, String action) async {
     final app = AppScope.of(context);
+    if (action == 'Save as') {
+      await _action(() async {
+        await app.saveNow();
+        final saved = await Pyra.exportScript(entry.leaf, await Pyra.readFile(entry.name));
+        if (saved == true && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved to device')));
+        }
+      });
+      return;
+    }
     if (action == 'Delete') {
       final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
         title: Text('Delete ${entry.leaf}?'),
@@ -115,6 +136,7 @@ class _FilesScreenState extends State<FilesScreen> {
         titleTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 17),
         title: const Text('Files'),
         actions: [
+          IconButton(tooltip: 'Open from device', onPressed: _import, icon: const Icon(Icons.file_open_rounded)),
           IconButton(tooltip: 'New folder', onPressed: () => _create(true), icon: const Icon(Icons.create_new_folder_rounded)),
           IconButton(tooltip: 'New script', onPressed: () => _create(false), icon: const Icon(Icons.note_add_rounded)),
         ],
@@ -154,6 +176,7 @@ class _FilesScreenState extends State<FilesScreen> {
                         itemBuilder: (_) => [
                           const PopupMenuItem(value: 'Rename', child: Text('Rename')),
                           if (!entry.directory) const PopupMenuItem(value: 'Duplicate', child: Text('Duplicate')),
+                          if (!entry.directory) const PopupMenuItem(value: 'Save as', child: Text('Save as')),
                           const PopupMenuItem(value: 'Delete', child: Text('Delete')),
                         ],
                       ),

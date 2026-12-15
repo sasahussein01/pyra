@@ -1,5 +1,9 @@
 package com.sasahussein.pyra
 
+import android.app.Activity
+import android.content.Intent
+import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
 import android.os.Handler
 import android.os.Looper
 import com.chaquo.python.PyObject
@@ -162,6 +166,68 @@ class MainActivity : FlutterActivity() {
     /** The Tk layer lives in its own module, not in pyra.runtime. */
     private fun tkModule(): PyObject = Python.getInstance().getModule("tkinter")
 
+    private data class DocumentAction(val result: MethodChannel.Result, val content: String?)
+    private var documentAction: DocumentAction? = null
+    private val documentCode = 1703
+
+    private fun chooseDocument(call: MethodCall, result: MethodChannel.Result) {
+        check(documentAction == null) { "A file picker is already open" }
+        val exporting = call.method == "exportScript"
+        val action = Intent(if (exporting) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (exporting) "text/x-python" else "*/*"
+            if (exporting) putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "script.py")
+        }
+        documentAction = DocumentAction(result, if (exporting) call.argument<String>("content") ?: "" else null)
+        try {
+            startActivityForResult(action, documentCode)
+        } catch (e: Exception) {
+            documentAction = null
+            throw e
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != documentCode) return
+        val action = documentAction ?: return
+        documentAction = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            action.result.success(null)
+            return
+        }
+        python.execute {
+            try {
+                val answer: Any = if (action.content != null) {
+                    val out = contentResolver.openOutputStream(uri, "w") ?: error("Could not open destination")
+                    out.use { it.write(action.content.toByteArray(Charsets.UTF_8)) }
+                    true
+                } else {
+                    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "imported.py"
+                    require(name.endsWith(".py", ignoreCase = true)) { "Choose a Python (.py) script" }
+                    val input = contentResolver.openInputStream(uri) ?: error("Could not open selected file")
+                    val contents = ByteArrayOutputStream()
+                    input.use {
+                        val buf = ByteArray(8192)
+                        while (true) {
+                            val n = it.read(buf)
+                            if (n < 0) break
+                            require(contents.size() + n <= 1024 * 1024) { "Scripts must be 1 MB or smaller" }
+                            contents.write(buf, 0, n)
+                        }
+                    }
+                    val text = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(contents.toByteArray())).toString()
+                    mapOf("name" to name.substringAfterLast('/').substringAfterLast('\\'), "content" to text)
+                }
+                runOnUiThread { action.result.success(answer) }
+            } catch (e: Exception) {
+                runOnUiThread { action.result.error("document_error", e.message ?: "File action failed", null) }
+            }
+        }
+    }
+
     private fun scriptsDir(): File = File(filesDir, "scripts").apply { mkdirs() }
 
     private fun dispatch(call: MethodCall, result: MethodChannel.Result) {
@@ -173,6 +239,7 @@ class MainActivity : FlutterActivity() {
                 writeScript(call.argument<String>("name") ?: "", call.argument<String>("content") ?: "")
                 result.success(true)
             }
+            "importScript", "exportScript" -> chooseDocument(call, result)
             "browseFiles" -> result.success(browseScripts(call.argument<String>("folder") ?: ""))
             "createFolder" -> {
                 val target = scriptPath(call.argument<String>("name") ?: "")

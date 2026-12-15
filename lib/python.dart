@@ -178,6 +178,11 @@ class Pyra {
         .toList(growable: false);
   }
 
+  static Future<Map<dynamic, dynamic>?> importScript() => _method.invokeMethod<Map>('importScript');
+
+  static Future<bool?> exportScript(String name, String content) =>
+      _method.invokeMethod<bool>('exportScript', {'name': name, 'content': content});
+
   static Future<List<ScriptFile>> browseFiles(String folder) async {
     final raw = await _method.invokeMethod<List<dynamic>>('browseFiles', {'folder': folder});
     return (raw ?? const []).whereType<Map>().map(ScriptFile.fromMap).toList();
