@@ -83,6 +83,24 @@ except Exception as exc:
 /// Everything the UI reads and writes. One instance, passed down through
 /// [AppScope].
 class AppState extends ChangeNotifier {
+  /// True when real Tk draws tkinter windows instead of the app's renderer.
+  bool tkRenderer = false;
+
+  Future<void> loadTkRenderer() async {
+    try {
+      tkRenderer = await Pyra.tkRenderer();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> setTkRenderer(bool on) async {
+    tkRenderer = on;
+    notifyListeners();
+    try {
+      await Pyra.setTkRenderer(on);
+    } catch (_) {}
+  }
+
   final CodeTextController controller = CodeTextController(text: kSampleCode);
 
   Settings settings = Settings();

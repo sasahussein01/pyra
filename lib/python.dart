@@ -217,6 +217,19 @@ class Pyra {
 
   static Future<void> tkResend() => _method.invokeMethod('tkResend');
 
+  static const _tk = MethodChannel('pyra/tk');
+
+  /// Which renderer draws tkinter windows: real Tk, or the app's own.
+  static Future<bool> tkRenderer() async =>
+      (await _tk.invokeMethod<bool>('get')) ?? false;
+
+  static Future<bool> setTkRenderer(bool on) async =>
+      (await _tk.invokeMethod<bool>('set', on)) ?? on;
+
+  /// "Tk", "starting" or "App" - what is drawing right now.
+  static Future<String> tkRendererState() async =>
+      (await _tk.invokeMethod<String>('which')) ?? 'App';
+
   static Future<String> initialScreen() async =>
       (await _method.invokeMethod<String>('initialScreen')) ?? '';
 

@@ -32,7 +32,10 @@ class _PyraAppState extends State<PyraApp> {
   @override
   void initState() {
     super.initState();
-    _state.boot().then((_) => _openRequestedScreen());
+    _state.boot().then((_) {
+      _state.loadTkRenderer();
+      return _openRequestedScreen();
+    });
   }
 
   String _consoleCode = '';
