@@ -1028,7 +1028,9 @@ class CompletionBar extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
     valueListenable: controller,
     builder: (context, value, _) {
-      if (MediaQuery.viewInsetsOf(context).bottom <= 0 || !value.selection.isValid ||
+      // View.of reads the platform insets directly: the Scaffold has already
+      // consumed viewInsets by the time this bar builds, which hid it entirely.
+      if (View.of(context).viewInsets.bottom <= 0 || !value.selection.isValid ||
           !value.selection.isCollapsed) return const SizedBox.shrink();
       final before = value.text.substring(0, value.selection.end);
       final line = before.substring(before.lastIndexOf('\n') + 1);

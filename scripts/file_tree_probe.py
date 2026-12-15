@@ -129,13 +129,13 @@ if sys.argv[1:] == ['keyboard']:
         shot('46_completion_local')
         expect('custom_greet')
         tap('custom_greet')
-        time.sleep(1.2)
+        time.sleep(2.5)
         assert 'custom_greet' in read_workspace('editor_keys_demo.py')
         shot('46b_completion_applied')
 
     def pair():
-        adb('shell', 'input', 'text', '(')
-        time.sleep(1.2)
+        adb('shell', 'input', 'text', shlex.quote('('))
+        time.sleep(2.5)
         assert 'custom_greet()' in read_workspace('editor_keys_demo.py')
         shot('47_pair_match')
 
@@ -152,19 +152,29 @@ if sys.argv[1:] == ['keyboard']:
         enter('if%sTrue:')
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         enter('pass')
-        time.sleep(1.3)
+        time.sleep(2.5)
         assert '\n    pass' in read_workspace('editor_keys_demo.py')
         shot('49_indent')
 
     def undo_redo():
         adb('shell', 'input', 'keycombination', '113', '54')
-        time.sleep(1.3)
+        time.sleep(2.5)
         assert '\n    pass' not in read_workspace('editor_keys_demo.py')
         shot('50_undo_typing')
         adb('shell', 'input', 'keycombination', '113', '59', '54')
-        time.sleep(1.3)
+        time.sleep(2.5)
         assert '\n    pass' in read_workspace('editor_keys_demo.py')
         shot('51_redo_typing')
+
+    def builtin_name():
+        focus_blank_line()
+        enter('pri')
+        time.sleep(1.8)
+        shot('47b_builtin_suggestion')
+        expect('print')
+        tap('print')
+        time.sleep(2.5)
+        assert 'print' in read_workspace('editor_keys_demo.py')
 
     def selection_menu():
         adb('shell', 'input', 'swipe', '203', '346', '203', '346', '850')
@@ -173,7 +183,8 @@ if sys.argv[1:] == ['keyboard']:
 
     for name, fn in [('completion_local', completion_local), ('pair', pair),
                      ('completion_stdlib', completion_stdlib), ('autoindent', autoindent),
-                     ('undo_redo', undo_redo), ('selection_menu', selection_menu)]:
+                     ('undo_redo', undo_redo), ('builtin_name', builtin_name),
+                     ('selection_menu', selection_menu)]:
         step(name, fn)
     if failures:
         raise SystemExit('; '.join(failures))
