@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // Maven Central rate-limits shared CI IPs; Google mirrors it
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -8,6 +10,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories {
         google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
     }
 }
