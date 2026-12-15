@@ -1,6 +1,7 @@
 """Drive the Flutter file tree through Android accessibility, not launch shortcuts."""
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -56,7 +57,7 @@ def enter(value, replace=False):
         adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
         for _ in range(24):
             adb('shell', 'input', 'keyevent', 'KEYCODE_DEL')
-    adb('shell', 'input', 'text', value)
+    adb('shell', 'input', 'text', shlex.quote(value))
     time.sleep(.8)
 
 
@@ -83,6 +84,7 @@ if sys.argv[1:] == ['imports']:
     expect('Python imports')
     shot('54_ranked_imports')
     enter('req')
+    time.sleep(1.3)
     shot('55_import_filtered')
     tap('requests')
     time.sleep(1.3)
@@ -100,9 +102,10 @@ if sys.argv[1:] == ['imports']:
 
 if sys.argv[1:] == ['keyboard']:
     # Start with the empty line below the unique local function declaration.
-    adb('shell', 'input', 'tap', '181', '407')
+    adb('shell', 'input', 'tap', '181', '474')
     time.sleep(2)
-    enter('custom_gr')
+    enter('cu')
+    time.sleep(1.8)
     shot('46_completion_local')
     tap('custom_greet')
     adb('shell', 'input', 'text', '(')

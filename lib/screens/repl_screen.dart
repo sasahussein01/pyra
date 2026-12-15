@@ -75,56 +75,21 @@ class _ReplScreenState extends State<ReplScreen> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Scaffold(
+      appBar: PyraAppBar(label: 'Console', actions: [
+        IconButton(tooltip: 'Reset console', icon: const Icon(Icons.restart_alt_rounded), onPressed: () async {
+          await Pyra.replReset();
+          if (context.mounted) setState(() => _history.clear());
+        }),
+        IconButton(tooltip: 'Copy session', icon: const Icon(Icons.copy_rounded), onPressed: () {
+          Clipboard.setData(ClipboardData(text: _history.map((e) => '>>> ${e.input}\n${e.output}').join('\n')));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Session copied'), duration: Duration(seconds: 2)));
+        }),
+      ]),
       backgroundColor: Colors.transparent,
       body: AuroraBackdrop(
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 10, 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.ink),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Console',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () async {
-                        await Pyra.replReset();
-                        if (!context.mounted) return;
-                        setState(() => _history.clear());
-                      },
-                      icon: Icon(Icons.restart_alt_rounded, color: c.inkSoft),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        final text = _history
-                            .map((e) => '>>> ${e.input}\n${e.output}')
-                            .join('\n');
-                        Clipboard.setData(ClipboardData(text: text));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Session copied'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                      icon: Icon(Icons.copy_rounded, color: c.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),

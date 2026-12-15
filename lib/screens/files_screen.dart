@@ -129,12 +129,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final c = AppColors.of(context);
     return Scaffold(
       backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        titleTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 17),
-        title: const Text('Files'),
+      appBar: PyraAppBar(
+        label: 'Files',
         actions: [
           IconButton(tooltip: 'Open from device', onPressed: _import, icon: const Icon(Icons.file_open_rounded)),
           IconButton(tooltip: 'New folder', onPressed: () => _create(true), icon: const Icon(Icons.create_new_folder_rounded)),

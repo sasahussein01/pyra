@@ -115,50 +115,14 @@ class _PackagesScreenState extends State<PackagesScreen> {
     final c = AppColors.of(context);
     final results = _results;
     return Scaffold(
+      appBar: PyraAppBar(label: 'Packages',
+        subtitle: '${_catalog.length} PyPI projects · ${_installed.length} installed',
+        actions: [IconButton(onPressed: _refreshInstalled, tooltip: 'Refresh', icon: const Icon(Icons.refresh_rounded))]),
       backgroundColor: Colors.transparent,
       body: AuroraBackdrop(
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 14, 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.ink),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Packages',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                          Text(
-                            '${_catalog.length} PyPI projects · ${_installed.length} installed',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 11.5,
-                              color: c.inkFaint,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _refreshInstalled,
-                      icon: Icon(Icons.refresh_rounded, color: c.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: GlassPanel(

@@ -925,6 +925,7 @@ class _ImportPopup extends StatefulWidget {
 }
 
 class _ImportPopupState extends State<_ImportPopup> {
+  TextEditingValue? _lastApplied;
   static final _catalog = _load();
   static final Map<String, Future<List<Map<String, dynamic>>>> _exports = {};
   static final _imports = _catalog.then((data) =>
@@ -951,7 +952,7 @@ class _ImportPopupState extends State<_ImportPopup> {
   @override
   Widget build(BuildContext context) {
     final value = widget.controller.value;
-    if (!value.selection.isValid || !value.selection.isCollapsed || widget.width < 140) return const SizedBox.shrink();
+    if (value == _lastApplied || !value.selection.isValid || !value.selection.isCollapsed || widget.width < 140) return const SizedBox.shrink();
     final cursor = value.selection.end;
     final before = value.text.substring(0, cursor);
     final line = before.substring(before.lastIndexOf('\n') + 1);
@@ -1002,8 +1003,10 @@ class _ImportPopupState extends State<_ImportPopup> {
                 return InkWell(onTap: () {
                   final begin = cursor - prefix.length;
                   final tail = RegExp(r'^[A-Za-z_0-9]*').stringMatch(value.text.substring(cursor))!.length;
-                  widget.controller.value = TextEditingValue(text: value.text.replaceRange(begin, cursor + tail, entry.key),
+                  final next = TextEditingValue(text: value.text.replaceRange(begin, cursor + tail, entry.key),
                     selection: TextSelection.collapsed(offset: begin + entry.key.length));
+                  _lastApplied = next;
+                  widget.controller.value = next;
                 }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [
                   Expanded(child: Text(entry.key, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12, color: c.ink))),
                   const SizedBox(width: 4),

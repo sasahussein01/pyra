@@ -1,5 +1,6 @@
-import 'package:flutter/services.dart';
 import 'dart:convert';
+
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 
@@ -18,31 +19,12 @@ class SettingsScreen extends StatelessWidget {
     final s = app.settings;
 
     return Scaffold(
+      appBar: PyraAppBar(label: 'Settings'),
       backgroundColor: Colors.transparent,
       body: AuroraBackdrop(
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 12, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.ink),
-                    ),
-                    Text(
-                      'Settings',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
@@ -420,7 +402,8 @@ class _AboutScreenState extends State<AboutScreen> {
   }
 
   Future<void> _showLicense() async {
-    final text = await rootBundle.loadString('LICENSE');
+    final raw = await rootBundle.loadString('LICENSE');
+    final text = raw.split('\n\n').map((paragraph) => paragraph.trim().replaceAll('\n', ' ')).join('\n\n');
     if (!mounted) return;
     await showDialog<void>(context: context, builder: (context) => AlertDialog(
       title: const Text('MIT License'),
@@ -468,31 +451,12 @@ class _AboutScreenState extends State<AboutScreen> {
     final c = AppColors.of(context);
     final checks = (_result?['checks'] as List?) ?? const [];
     return Scaffold(
+      appBar: PyraAppBar(label: 'About Pyra'),
       backgroundColor: Colors.transparent,
       body: AuroraBackdrop(
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 12, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.ink),
-                    ),
-                    Text(
-                      'About Pyra',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),

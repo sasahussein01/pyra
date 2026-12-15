@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Spacing scale.
 class Space {
@@ -405,4 +406,22 @@ class _Blob extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One black app bar for tool screens; content keeps its own light/dark surface.
+class PyraAppBar extends AppBar {
+  PyraAppBar({required String label, String? subtitle, List<Widget>? actions}) : super(
+    toolbarHeight: 56,
+    backgroundColor: Colors.black,
+    foregroundColor: Colors.white,
+    surfaceTintColor: Colors.transparent,
+    scrolledUnderElevation: 0,
+    systemOverlayStyle: SystemUiOverlayStyle.light,
+    titleTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Inter', fontSize: 17, fontWeight: FontWeight.w700),
+    title: subtitle == null ? Text(label) : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB1B4B8), fontSize: 11.5, fontWeight: FontWeight.w400)),
+    ]),
+    actions: actions,
+  );
 }
