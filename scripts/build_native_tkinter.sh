@@ -31,3 +31,10 @@ done
   -lpython3.12 -ltk -ltcl -o "$libs/libpyra_tkinter.so"
 "$toolchain/llvm-readelf" -d "$libs/libpyra_tkinter.so" | grep 'NEEDED'
 "$toolchain/llvm-nm" -D --defined-only "$libs/libpyra_tkinter.so" | grep 'PyInit__tkinter'
+
+# Keep the stdlib package isolated from the production shim during the device probe.
+stdlib="$root/android/app/src/main/assets/native-tkinter"
+mkdir -p "$stdlib"
+for file in __init__.py constants.py font.py ttk.py; do
+  curl -fSL --retry 3 "https://raw.githubusercontent.com/python/cpython/v$version/Lib/tkinter/$file" -o "$stdlib/$file"
+done

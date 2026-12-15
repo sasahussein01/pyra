@@ -125,6 +125,11 @@ adb shell am start -n $PKG/.MainActivity --es screen selftest
 sleep 55
 adb exec-out screencap -p > shots/09_selftest.png
 
-adb logcat -d -s pyra-native-tk:V > shots/native_tk_abi_logcat.txt
+# Separate debug-only activity with native CPython/Tk. No shim drawing.
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen nativeprobe
+sleep 28
+adb exec-out screencap -p > shots/40_native_tk_window.png
+adb logcat -d -s pyra-native-tk:V pyra-tk:V AndroidRuntime:E > shots/native_tk_abi_logcat.txt
 adb logcat -d > shots/logcat.txt
 exit 0

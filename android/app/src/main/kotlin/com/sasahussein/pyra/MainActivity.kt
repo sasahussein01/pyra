@@ -1,5 +1,7 @@
 package com.sasahussein.pyra
 
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import com.chaquo.python.PyObject
@@ -180,6 +182,14 @@ class MainActivity : FlutterActivity() {
                 result.success(File(scriptsDir(), from).renameTo(File(scriptsDir(), to)))
             }
             // Lets CI open a screen deterministically instead of tapping.
+            "nativeProbe" -> {
+                if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                    intent?.getStringExtra("screen") == "nativeprobe") {
+                    val next = Intent(this, TkActivity::class.java).putExtra("nativeProbe", true)
+                    startActivity(next)
+                }
+                result.success(true)
+            }
             "initialScreen" -> result.success(intent?.getStringExtra("screen") ?: "")
             "initialFile" -> result.success(intent?.getStringExtra("file") ?: "")
             "sheetArg" -> result.success(intent?.getStringExtra("sheet") ?: "")

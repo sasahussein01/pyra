@@ -664,6 +664,87 @@ def _load_native_tkinter():
     return module
 
 
+def native_window_probe(files, native_libs):
+    """Debug-only window on SDL's actual UI thread, with no shim calls."""
+    import importlib.util
+    from java import jclass
+    global _NATIVE_LIBS
+    _NATIVE_LIBS = native_libs
+    _load_native_tkinter()
+    runtime_log = jclass("android.util.Log")
+    for name in ("TCL_LIBRARY", "TK_LIBRARY", "HOME", "DISPLAY"):
+        os.environ[name] = {"TCL_LIBRARY": os.path.join(files, "tcl8.6"),
+                            "TK_LIBRARY": os.path.join(files, "tk8.6"),
+                            "HOME": files, "DISPLAY": ":0.0"}[name]
+    saved = {key: sys.modules.pop(key) for key in list(sys.modules)
+             if key == "tkinter" or key.startswith("tkinter.")}
+    root = None
+    try:
+        path = os.path.join(files, "native-tkinter")
+        spec = importlib.util.spec_from_file_location("tkinter", os.path.join(path, "__init__.py"),
+                                                     submodule_search_locations=[path])
+        tk = importlib.util.module_from_spec(spec)
+        sys.modules["tkinter"] = tk
+        spec.loader.exec_module(tk)
+        from tkinter import font, ttk
+
+        class NativePanel(ttk.Frame):
+            def __init__(self, master):
+                super().__init__(master, padding=20)
+                self.phase = 0
+                self.bound = tk.StringVar(value="Tap the canvas to test binding")
+                title_font = font.Font(root=master, name="PyraProof", family="Helvetica", size=18, weight="bold")
+                tk.Label(self, text="Native tkinter", font=title_font).pack(pady=10)
+                ttk.Label(self, text="ttk.Frame subclass · PyraProof named font").pack(pady=8)
+                self.progress = ttk.Progressbar(self, mode="determinate", maximum=20, length=290)
+                self.progress.pack(pady=6)
+                self.canvas = tk.Canvas(self, width=320, height=200, background="#f5f4ef")
+                self.canvas.pack(pady=12)
+                self.canvas.create_arc(12, 22, 148, 145, start=22, extent=230, fill="#d19b48", outline="#1e252a")
+                self.polygon = self.canvas.create_polygon(180, 40, 250, 15, 306, 91, 250, 147, fill="#29716a")
+                self.image = tk.PhotoImage(master=master, width=36, height=24)
+                self.image.put("#27598a", to=(0, 0, 36, 24))
+                self.canvas.create_image(155, 173, image=self.image)
+                self.canvas.bind("<Button-1>", self.on_tap)
+                ttk.Label(self, textvariable=self.bound).pack(pady=6)
+                ttk.Button(self, text="Close", command=master.destroy).pack(pady=12)
+                self.after(120, self.animate)
+
+            def animate(self):
+                self.phase += 1
+                self.progress["value"] = self.phase
+                self.canvas.move(self.polygon, 0, 1 if self.phase <= 10 else -1)
+                if self.phase < 20:
+                    self.after(120, self.animate)
+                else:
+                    runtime_log.i("pyra-native-tk", "after() animation completed 20 frames")
+
+            def on_tap(self, event):
+                self.bound.set("Canvas binding fired")
+                runtime_log.i("pyra-native-tk", "Canvas binding fired")
+
+        root = tk.Tk()
+        root.title("Native Tk proof")
+        root.geometry(f"{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0")
+        panel = NativePanel(root)
+        panel.pack(fill="both", expand=True)
+        runtime_log.i("pyra-native-tk", f"Native window: {tk.__file__}; Tcl {root.tk.call('info', 'patchlevel')}")
+        root.after(2000, lambda: panel.canvas.event_generate("<Button-1>", x=120, y=100))
+        root.after(60000, root.destroy)
+        root.mainloop()
+        runtime_log.i("pyra-native-tk", "Native mainloop returned")
+    finally:
+        if root is not None:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+
+
 def _native_tk_abi_probe():
     module = _load_native_tkinter()
     detail = f"{module.__spec__.origin}; Tcl {module.TCL_VERSION}, Tk {module.TK_VERSION}"

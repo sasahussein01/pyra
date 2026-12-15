@@ -1,6 +1,7 @@
 package com.sasahussein.pyra
 
 import android.os.Bundle
+import com.chaquo.python.Python
 import android.system.Os
 import android.util.Log
 import org.libsdl.app.SDLActivity
@@ -19,9 +20,11 @@ import java.io.FileOutputStream
 class TkActivity : SDLActivity() {
     override fun onCreate(saved: Bundle?) {
         val files = filesDir
+        probeActivity = if (intent.getBooleanExtra("nativeProbe", false)) this else null
         try {
             unpack("tcl8.6", File(files, "tcl8.6"))
             unpack("tk8.6", File(files, "tk8.6"))
+            if (probeActivity === this) unpack("native-tkinter", File(files, "native-tkinter"))
             Os.setenv("TCL_LIBRARY", File(files, "tcl8.6").absolutePath, true)
             Os.setenv("TK_LIBRARY", File(files, "tk8.6").absolutePath, true)
             // Tk's font setup expands "~"; Android does not set HOME for apps.
@@ -31,13 +34,19 @@ class TkActivity : SDLActivity() {
             Log.e("pyra", "could not unpack the Tcl and Tk libraries", t)
         }
         super.onCreate(saved)
-        TkHost.current = this
-        TkHost.started()
+        if (probeActivity !== this) {
+            TkHost.current = this
+            TkHost.started()
+        }
     }
 
     override fun onDestroy() {
-        TkHost.current = null
-        TkHost.stopped()
+        if (probeActivity === this) {
+            probeActivity = null
+        } else {
+            TkHost.current = null
+            TkHost.stopped()
+        }
         super.onDestroy()
     }
 
@@ -70,6 +79,21 @@ class TkActivity : SDLActivity() {
     }
 
     companion object {
+        @Volatile private var probeActivity: TkActivity? = null
+
+        @JvmStatic
+        fun runNativeProbe(): Boolean {
+            val activity = probeActivity ?: return false
+            try {
+                val runtime = Python.getInstance().getModule("pyra.runtime")
+                runtime.callAttr("native_window_probe", activity.filesDir.absolutePath,
+                    activity.applicationInfo.nativeLibraryDir)
+            } catch (e: Throwable) {
+                Log.e("pyra-native-tk", "Native window probe failed", e)
+            }
+            return true
+        }
+
         /** Hand one Tcl command to the interpreter that lives on SDL's thread. */
         @JvmStatic
         external fun nativeEval(tcl: String)

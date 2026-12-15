@@ -146,6 +146,30 @@ pump(ClientData cd)
     Tcl_CreateTimerHandler(16, pump, NULL);
 }
 
+/* The opt-in probe runs CPython on the thread SDL already owns. */
+static int
+probe_native_tk(void)
+{
+    JNIEnv *env = NULL;
+    if (!jvm || (*jvm)->GetEnv(jvm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
+        return 0;
+    }
+    jclass cls = (*env)->FindClass(env, "com/sasahussein/pyra/TkActivity");
+    if (cls == NULL) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        return 0;
+    }
+    jmethodID method = (*env)->GetStaticMethodID(env, cls, "runNativeProbe", "()Z");
+    jboolean consumed = JNI_FALSE;
+    if (method != NULL) consumed = (*env)->CallStaticBooleanMethod(env, cls, method);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    return consumed == JNI_TRUE;
+}
+
 /* ---- the native entry point SDL runs ----------------------------------- */
 
 int
@@ -156,6 +180,7 @@ SDL_main(int argc, char *argv[])
 
     putenv("DISPLAY=:0.0");
     Tcl_FindExecutable("wish");
+    if (probe_native_tk()) return 0;
     interp = Tcl_CreateInterp();
     Tcl_SetVar(interp, "argv0", "wish", TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "argv", "", TCL_GLOBAL_ONLY);

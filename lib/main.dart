@@ -43,6 +43,10 @@ class _PyraAppState extends State<PyraApp> {
   /// CI (and a share intent later) can ask for a screen by name.
   Future<void> _openRequestedScreen() async {
     final screen = await Pyra.initialScreen();
+    if (screen == 'nativeprobe') {
+      await const MethodChannel('pyra/python').invokeMethod<bool>('nativeProbe');
+      return;
+    }
     final demo = await Pyra.demoArg();
     final mcpCode = await Pyra.mcpCodeArg();
     if (screen == 'console' && demo.isNotEmpty) {
