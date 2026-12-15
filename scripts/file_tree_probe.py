@@ -299,9 +299,16 @@ if sys.argv[1:] == ['extras']:
         adb('shell', 'input', 'keycombination', '59', '123')  # SHIFT + move to line end
         time.sleep(1)
         shot('86_selection_made')
-        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # hide the keyboard, keep the selection
+        # Drop focus so the keyboard goes away: a drawer row under the keyboard
+        # is off screen and a tap aimed at it lands on the keyboard instead.
+        adb('shell', 'input', 'tap', '360', '250')
+        time.sleep(1.5)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         time.sleep(1.5)
         tap('Menu')
+        pathlib.Path('shots', 'drawer_rows.txt').write_text('\n'.join(
+            f"{(n.get('text') or '')!r} {(n.get('content-desc') or '')!r} {n.get('bounds')}"
+            for n in tree().iter('node')))
         # The drawer scrolls; a tap on an off-screen row lands on whatever is
         # under the finger instead.
         for _ in range(4):
