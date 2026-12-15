@@ -264,8 +264,11 @@ if sys.argv[1:] == ['extras']:
         start_run()
         expect('running')
         shot('84_stop_before')
-        tap('running')
-        time.sleep(3)
+        tap('Stop')
+        for _ in range(20):
+            if not any(exact(n, 'running') for n in tree().iter('node')):
+                break
+            time.sleep(.5)
         assert not any(exact(n, 'running') for n in tree().iter('node')), 'run still marked running'
         shot('85_stop_after')
 
