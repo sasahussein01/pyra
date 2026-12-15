@@ -128,7 +128,7 @@ class AppState extends ChangeNotifier {
     }
     return errors.isEmpty ? null : errors.first;
   }
-  int get warningCount => errors.where((e) => !e.isError).length;
+  int get warningCount => errors.where((e) => e.severity == 'warning').length;
 
   Future<void> boot() async {
     try {

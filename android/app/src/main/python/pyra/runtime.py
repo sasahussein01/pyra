@@ -282,6 +282,8 @@ def lint(code, filename="main.py"):
         from pyflakes import api as flakes_api
         from pyflakes import reporter as flakes_reporter
 
+        source_lines = code.splitlines()
+
         class Collector(flakes_reporter.Reporter):
             def __init__(self):
                 pass
@@ -322,11 +324,17 @@ def lint(code, filename="main.py"):
                 if message.message_args:
                     first = str(message.message_args[0])
                     span = max(len(first.split(".")[0]), 1)
+                # Pyflakes uses the AST's zero-based UTF-8 byte offset.
+                # Flutter's text offsets instead count UTF-16 code units.
+                source = source_lines[message.lineno - 1]
+                prefix = source.encode("utf-8")[:message.col].decode("utf-8", "ignore")
+                col = len(prefix.encode("utf-16-le")) // 2
+                end_col = len(source[:len(prefix) + span].encode("utf-16-le")) // 2
                 found.append(
                     {
                         "line": message.lineno,
-                        "col": max(message.col - 1, 0),
-                        "endCol": max(message.col, 1) + span,
+                        "col": col,
+                        "endCol": max(col + 1, end_col),
                         "message": text,
                         "code": code,
                         "severity": "warning"

@@ -198,9 +198,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              _StatusStrip(cursor: _cursor, onErrors: () => _showProblems(context, app)),
+              _StatusStrip(cursor: _cursor),
               _ErrorBadge(
                 count: app.errorCount,
+                warnings: app.warningCount,
                 first: app.firstError,
                 failure: app.lintFailure,
                 onTap: () => _showProblems(context, app),
@@ -398,8 +399,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final c = AppColors.of(context);
     final errors = app.errorCount;
+    final warnings = app.warningCount;
+    final summary = warnings == 0
+        ? _plural(errors, 'problem')
+        : '${_plural(errors, 'error')} · ${_plural(warnings, 'warning')}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
       child: Row(
@@ -441,7 +445,7 @@ class _Header extends StatelessWidget {
                 ),
                 Text(
                   app.booted
-                      ? 'Python ${app.python['version'] ?? ''} · ${_plural(app.errors.length, 'problem')}'
+                      ? 'Python ${app.python['version'] ?? ''} · $summary'
                       : 'starting the interpreter…',
                   style: const TextStyle(
                     fontFamily: 'Inter',
@@ -452,7 +456,7 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          _ProblemsChip(errors: errors, onTap: onErrors),
+          _ProblemsChip(errors: errors, warnings: warnings, onTap: onErrors),
           const SizedBox(width: 4),
           IconButton(
             onPressed: onRun,
@@ -468,66 +472,57 @@ class _Header extends StatelessWidget {
 /// Errors as a quiet outline on the black bar: a red dot only when something
 /// is actually wrong, never a coloured fill.
 class _ProblemsChip extends StatelessWidget {
-  const _ProblemsChip({required this.errors, required this.onTap});
+  const _ProblemsChip({required this.errors, required this.warnings, required this.onTap});
 
   final int errors;
+  final int warnings;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bad = errors > 0;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.pill),
-        onTap: onTap,
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.pill),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: bad ? const Color(0xFFD4736B) : Colors.white.withValues(alpha: 0.45),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                bad ? '$errors' : 'ok',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: bad ? const Color(0xFFE8A6A0) : Colors.white.withValues(alpha: 0.8),
-                ),
-              ),
-            ],
+    return Tooltip(
+      message: '${_plural(errors, 'error')}, ${_plural(warnings, 'warning')}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.pill),
+          onTap: onTap,
+          child: Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(Radii.pill),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (errors > 0) _count(Icons.error_outline, errors, const Color(0xFFE8A6A0)),
+              if (errors > 0 && warnings > 0) const SizedBox(width: 7),
+              if (warnings > 0) _count(Icons.warning_amber_rounded, warnings, const Color(0xFFFFCA75)),
+              if (errors == 0 && warnings == 0)
+                const Text('ok', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
+            ]),
           ),
         ),
       ),
     );
   }
+
+  Widget _count(IconData icon, int count, Color color) => Row(children: [
+    Icon(icon, size: 12, color: color),
+    const SizedBox(width: 3),
+    Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
+  ]);
 }
 
 class _StatusStrip extends StatelessWidget {
-  const _StatusStrip({required this.cursor, required this.onErrors});
+  const _StatusStrip({required this.cursor});
 
   final TextCursor cursor;
-  final VoidCallback onErrors;
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final c = AppColors.of(context);
-    final warnings = app.warningCount;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
       child: Row(
@@ -542,14 +537,6 @@ class _StatusStrip extends StatelessWidget {
             style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11.5, color: c.inkSoft),
           ),
           const Spacer(),
-          if (warnings > 0)
-            GestureDetector(
-              onTap: onErrors,
-              child: Text(
-                _plural(warnings, 'warning'),
-                style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.warn),
-              ),
-            ),
           if (app.linting)
             Text(
               'linting…',
@@ -566,12 +553,14 @@ class _StatusStrip extends StatelessWidget {
 class _ErrorBadge extends StatelessWidget {
   const _ErrorBadge({
     required this.count,
+    required this.warnings,
     required this.first,
     required this.failure,
     required this.onTap,
   });
 
   final int count;
+  final int warnings;
   final LintError? first;
   final String? failure;
   final VoidCallback onTap;
@@ -579,7 +568,6 @@ class _ErrorBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    const red = Color(0xFFFF4D5E);
     final bad = count > 0;
     final line = first?.line;
     final reason = failure != null
@@ -594,27 +582,11 @@ class _ErrorBadge extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: bad ? red : c.line,
-                  width: bad ? 1.6 : 1.2,
-                ),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: bad ? red : c.inkFaint,
-                ),
-              ),
-            ),
+            _circle(context, count, bad ? c.danger : c.inkFaint, 'error'),
+            if (warnings > 0) ...[
+              const SizedBox(width: 5),
+              _circle(context, warnings, c.warn, 'warning'),
+            ],
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -624,17 +596,27 @@ class _ErrorBadge extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 11.5,
-                  color: bad || failure != null ? red : c.inkSoft,
+                  color: failure != null ? c.inkSoft : (bad ? c.danger : (warnings > 0 ? c.warn : c.inkSoft)),
                 ),
               ),
             ),
-            if (bad || failure != null)
+            if (bad || warnings > 0 || failure != null)
               Icon(Icons.chevron_right_rounded, size: 18, color: c.inkFaint),
           ],
         ),
       ),
     );
   }
+  Widget _circle(BuildContext context, int count, Color color, String kind) => Tooltip(
+    message: _plural(count, kind),
+    child: Container(
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: 1.4)),
+      child: Text('$count', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color)),
+    ),
+  );
 }
 
 class _ProblemsSheet extends StatelessWidget {

@@ -115,6 +115,9 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es file warn.py
 sleep 30
 adb exec-out screencap -p > shots/17_editor_pyflakes.png
+adb shell input tap 78 2123
+sleep 5
+adb exec-out screencap -p > shots/20_pyflakes_sheet.png
 
 # ---- on-device self test
 adb shell am force-stop $PKG

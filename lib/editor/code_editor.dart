@@ -207,9 +207,9 @@ TextSpan buildCodeSpan({
     if (text.codeUnitAt(i) == 0x0A) lineStarts.add(i + 1);
   }
 
-  final ranges = <List<int>>[];
+  final ranges = <(int, int, int)>[];
   for (final e in errors) {
-    if (e.line - 1 >= lineStarts.length) continue;
+    if (e.line < 1 || e.line > lineStarts.length || e.severity == 'info') continue;
     final lineStart = lineStarts[e.line - 1];
     // Python points a syntax error at the column after the last character, and
     // sometimes past the line entirely; keep the underline on that line.
@@ -223,29 +223,31 @@ TextSpan buildCodeSpan({
     if (start >= lineEnd && lineEnd > lineStart) start = lineEnd - 1;
     if (end <= start) end = (start + 1).clamp(start, lineEnd).toInt();
     if (start >= n || end <= start) continue;
-    ranges.add([start, end]);
+    ranges.add((start, end, e.isError ? 2 : 1));
   }
-  ranges.sort((a, b) => a[0].compareTo(b[0]));
+  ranges.sort((a, b) => a.$1.compareTo(b.$1));
 
-  bool inError(int offset) {
-    for (final r in ranges) {
-      if (offset >= r[0] && offset < r[1]) return true;
-      if (r[0] > offset) break;
+  int severityAt(int offset) {
+    var severity = 0;
+    for (final (start, end, level) in ranges) {
+      if (start > offset) break;
+      if (offset < end) severity = math.max(severity, level);
+      if (severity == 2) break;
     }
-    return false;
+    return severity;
   }
 
   // Walk tokens, filling the gaps with the plain text colour, and split any
   // run that crosses an error boundary.
-  final pieces = <(int, int, Color, bool)>[];
+  final pieces = <(int, int, Color, int)>[];
   var cursor = 0;
   void emit(int start, int end, Color color) {
     if (end <= start) return;
     var s = start;
     while (s < end) {
-      final flagged = inError(s);
+      final flagged = severityAt(s);
       var e = s + 1;
-      while (e < end && inError(e) == flagged) {
+      while (e < end && severityAt(e) == flagged) {
         e++;
       }
       pieces.add((s, e, color, flagged));
@@ -266,11 +268,11 @@ TextSpan buildCodeSpan({
       text: text.substring(piece.$1, piece.$2),
       style: TextStyle(
         color: piece.$3,
-        decoration: piece.$4 ? TextDecoration.underline : TextDecoration.none,
-        decorationColor: piece.$4 ? const Color(0xFFFF4D5E) : null,
+        decoration: piece.$4 != 0 ? TextDecoration.underline : TextDecoration.none,
+        decorationColor: switch (piece.$4) { 2 => const Color(0xFFFF4D5E), 1 => const Color(0xFFD2922C), _ => null },
         decorationStyle:
-            piece.$4 ? TextDecorationStyle.wavy : TextDecorationStyle.solid,
-        decorationThickness: piece.$4 ? 1.6 : null,
+            piece.$4 != 0 ? TextDecorationStyle.wavy : TextDecorationStyle.solid,
+        decorationThickness: piece.$4 != 0 ? 1.6 : null,
       ),
     ));
   }
@@ -421,6 +423,11 @@ class CodeEditorState extends State<CodeEditor> {
         if (e.isError) e.line
     };
 
+    final warningLines = <int>{
+      for (final e in widget.errors)
+        if (e.severity == 'warning') e.line,
+    };
+
     return AnimatedBuilder(
       animation: Listenable.merge([widget.controller, _textScroll]),
       builder: (context, _) {
@@ -462,13 +469,15 @@ class CodeEditorState extends State<CodeEditor> {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.end,
                                       children: [
-                                        if (errorLines.contains(line))
+                                        if (errorLines.contains(line) || warningLines.contains(line))
                                           Container(
                                             width: 5,
                                             height: 5,
                                             margin: const EdgeInsets.only(right: 4),
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFFFF4D5E),
+                                            decoration: BoxDecoration(
+                                              color: errorLines.contains(line)
+                                                  ? const Color(0xFFFF4D5E)
+                                                  : const Color(0xFFD2922C),
                                               shape: BoxShape.circle,
                                             ),
                                           ),
