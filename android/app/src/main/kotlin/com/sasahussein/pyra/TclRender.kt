@@ -42,7 +42,7 @@ object TclRender {
                     "catch {pack .pyra_hdr -side top -fill x}",
                     "catch {button .pyra_hdr.back -text \"\u2190\" -background \"#000000\" -foreground \"#ffffff\" -activebackground \"#000000\" -activeforeground \"#ffffff\" -relief flat -borderwidth 0 -highlightthickness 0 -font {Helvetica 17} -pady 4 -command {::pyra_fire -1}}",
                     "catch {pack .pyra_hdr.back -side left -padx 8}",
-                    "catch {label .pyra_hdr.t -text ${q(title)} -background \"#000000\" -foreground \"#ffffff\" -anchor w -font {Helvetica 15} -pady 8}}",
+                    "catch {label .pyra_hdr.t -text ${q(title)} -background \"#000000\" -foreground \"#ffffff\" -anchor w -font {Helvetica 15} -pady 8}",
                     "catch {pack .pyra_hdr.t -side left -fill x -expand 1 -padx 4}",
                 )
             }
