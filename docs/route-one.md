@@ -124,3 +124,31 @@ screen dimensions, which is the next thing to pass through.
 
 Remaining, in order: fit the window to the screen, move this activity into the
 shipping app behind a screen the user can open, then `_tkinter`.
+
+## The decision this creates
+
+Tk now draws inside our own APK, so the question is no longer whether real Tk
+can run on the phone. It is how Python reaches it, and there are two paths with
+very different costs.
+
+**a. `_tkinter` against Chaquopy's CPython.** The real thing: `import tkinter`
+in a script keeps working and every call goes to Tk. Needs the CPython C
+extension built against Chaquopy's Python 3.12 headers, which Chaquopy does not
+put in the app project, plus the Tcl/Tk libraries linked the way `_tkinter`
+expects. This is the week-shaped piece and the one that can fail late.
+
+**b. Drive Tk from the Python layer we already have.** The route-two `tkinter`
+layer in `android/app/src/main/python/tkinter/` already turns widget calls into
+a JSON tree. Today Flutter draws that tree. Instead, hand it to the Tk activity
+and let it evaluate the equivalent Tcl (frame, label, button, pack), so the
+widgets on screen are Tk's own. The Python API the user writes does not change
+at all. Needs a channel from the Python runtime to the activity, a Tcl-command
+generator on the Java side, and event routing back. Days, not a week, and it
+degrades gracefully because the Flutter renderer stays as the fallback.
+
+What shipping either one means for the download: the four libraries plus
+libmain.so add about 6 MB compressed, and the Tcl/Tk script libraries about
+1.5 MB.
+
+Neither path is started. This is a product decision (a new screen and a bigger
+download), so it goes to main rather than being taken here.
