@@ -135,7 +135,7 @@ pump(ClientData cd)
 	if (interp != NULL) {
 	    int rc = Tcl_Eval(interp, text);
 	    if (rc != TCL_OK) {
-		LOG("tcl error: %s", Tcl_GetStringResult(interp));
+		LOG("tcl error: %s  <-  %s", Tcl_GetStringResult(interp), text);
 	    }
 	}
 	free(text);
