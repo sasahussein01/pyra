@@ -17,6 +17,7 @@ class Settings {
     this.formatOnSave = false,
     this.autoIndent = true,
     this.themeMode = 'system',
+    this.realTk = true,
   });
 
   String editorTheme;
@@ -28,6 +29,10 @@ class Settings {
   bool autoIndent;
   String themeMode;
 
+  /// Real Tk draws tkinter windows. On unless the user turns it off because a
+  /// script would not start; the app's own renderer is the fallback.
+  bool realTk;
+
   Map<String, dynamic> toJson() => {
         'editorTheme': editorTheme,
         'fontSize': fontSize,
@@ -37,6 +42,7 @@ class Settings {
         'formatOnSave': formatOnSave,
         'autoIndent': autoIndent,
         'themeMode': themeMode,
+        'realTk': realTk,
       };
 
   factory Settings.fromJson(Map<String, dynamic> json) => Settings(
@@ -48,6 +54,7 @@ class Settings {
         formatOnSave: json['formatOnSave'] == true,
         autoIndent: json['autoIndent'] != false,
         themeMode: (json['themeMode'] ?? 'system').toString(),
+        realTk: json['realTk'] != false,
       );
 
   ThemeMode get mode => switch (themeMode) {
@@ -84,10 +91,14 @@ except Exception as exc:
 /// [AppScope].
 class AppState extends ChangeNotifier {
   /// True when real Tk draws tkinter windows instead of the app's renderer.
-  bool tkRenderer = false;
+  /// On by default: a script that imports tkinter must get real Tk without
+  /// anyone finding a switch first.
+  bool tkRenderer = true;
 
   Future<void> loadTkRenderer() async {
     try {
+      // The stored choice wins, so turning it off survives a restart.
+      await Pyra.setTkRenderer(settings.realTk);
       tkRenderer = await Pyra.tkRenderer();
       notifyListeners();
     } catch (_) {}
@@ -96,6 +107,7 @@ class AppState extends ChangeNotifier {
   Future<void> setTkRenderer(bool on) async {
     tkRenderer = on;
     notifyListeners();
+    updateSettings((x) => x.realTk = on);
     try {
       await Pyra.setTkRenderer(on);
     } catch (_) {}
