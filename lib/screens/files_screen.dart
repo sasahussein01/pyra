@@ -107,11 +107,16 @@ class _FilesScreenState extends State<FilesScreen> {
     final app = AppScope.of(context);
     final c = AppColors.of(context);
     return Scaffold(
+      backgroundColor: c.bg,
       appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        titleTextStyle: const TextStyle(color: Colors.white, fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 17),
         title: const Text('Files'),
         actions: [
-          IconButton(tooltip: 'New folder', onPressed: () => _create(true), icon: const Icon(Icons.create_new_folder_outlined)),
-          IconButton(tooltip: 'New script', onPressed: () => _create(false), icon: const Icon(Icons.note_add_outlined)),
+          IconButton(tooltip: 'New folder', onPressed: () => _create(true), icon: const Icon(Icons.create_new_folder_rounded)),
+          IconButton(tooltip: 'New script', onPressed: () => _create(false), icon: const Icon(Icons.note_add_rounded)),
         ],
       ),
       body: SafeArea(

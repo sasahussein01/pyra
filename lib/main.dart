@@ -143,7 +143,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       key: _scaffold,
       backgroundColor: Colors.transparent,
-      drawer: _AppDrawer(scaffoldKey: _scaffold, editorKey: _editorKey),
+      drawer: _AppDrawer(
+        scaffoldKey: _scaffold,
+        editorKey: _editorKey,
+        onFind: () => _showFind(context, app),
+      ),
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: AuroraBackdrop(
@@ -180,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: InputChip(
                           label: Text(path.split('/').last),
                           selected: path == app.fileName,
+                          showCheckmark: false,
                           onSelected: (_) => app.openFile(path),
                           onDeleted: () => app.closeTab(path),
                           deleteButtonTooltipMessage: 'Close ${path.split('/').last}',
@@ -759,10 +764,11 @@ class _ProblemsSheet extends StatelessWidget {
 }
 
 class _AppDrawer extends StatelessWidget {
-  const _AppDrawer({required this.scaffoldKey, required this.editorKey});
+  const _AppDrawer({required this.scaffoldKey, required this.editorKey, required this.onFind});
 
   final GlobalKey<ScaffoldState> scaffoldKey;
   final GlobalKey<CodeEditorState> editorKey;
+  final VoidCallback onFind;
 
   @override
   Widget build(BuildContext context) {
@@ -913,6 +919,7 @@ class _AppDrawer extends StatelessWidget {
                   const SnackBar(content: Text('Formatted'), duration: Duration(seconds: 2)),
                 );
               }),
+              item(Icons.search_rounded, 'Find and replace', onFind),
               item(Icons.rule_rounded, 'Problems', () {
                 showModalBottomSheet(
                   context: context,
