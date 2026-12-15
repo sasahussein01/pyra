@@ -169,6 +169,14 @@ sleep 15
 python3 scripts/file_tree_probe.py extras > shots/extras_probe.txt 2>&1
 if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/90_extras_probe_stopped.png; fi
 
+# ---- undo and redo: toolbar controls, one-step grouping, Ctrl+Z, replace-all
+adb shell am force-stop $PKG
+printf 'value = 1\ndef tally_rows(items):\n    return len(items)\n' | adb shell run-as $PKG sh -c '"cat > files/scripts/undo_demo.py"'
+adb shell am start -n $PKG/.MainActivity --es file undo_demo.py
+sleep 16
+python3 scripts/file_tree_probe.py undo > shots/undo_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/101_undo_probe_stopped.png; fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

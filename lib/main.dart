@@ -253,8 +253,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         _toast(context, 'Formatted with autopep8');
                       },
                       onFind: () => _showFind(context, app),
-                      onUndo: () => _editorKey.currentState?.undoHistory.undo(),
-                      onRedo: () => _editorKey.currentState?.undoHistory.redo(),
+                      onUndo: () => app.controller.undo(),
+                      onRedo: () => app.controller.redo(),
                     ),
                     SizedBox(height: 6),
                   ],
@@ -561,7 +561,7 @@ class _ErrorBadge extends StatelessWidget {
 
 class _FindReplaceSheet extends StatefulWidget {
   const _FindReplaceSheet({required this.editor});
-  final TextEditingController editor;
+  final CodeTextController editor;
 
   @override
   State<_FindReplaceSheet> createState() => _FindReplaceSheetState();
@@ -594,7 +594,9 @@ class _FindReplaceSheetState extends State<_FindReplaceSheet> {
     final matches = query.allMatches(editor.text).length;
     if (matches > 0) {
       final newText = editor.text.replaceAll(query, _replacement.text);
+      editor.breakGroup();
       editor.value = TextEditingValue(text: newText, selection: const TextSelection.collapsed(offset: 0));
+      editor.breakGroup();
     }
     setState(() => _status = matches == 0 ? 'No matches.' : 'Replaced $matches ${matches == 1 ? 'match' : 'matches'}.');
   }
@@ -666,10 +668,14 @@ Future<void> _previewFix(BuildContext context, BuildContext sheetContext, AppSta
   }
   final updated = lines.join('\n');
   final lineStart = lines.take(index).fold<int>(0, (offset, line) => offset + line.length + 1);
+  // The quick fix is one step on the editor's own history, so its Undo is the
+  // same undo the toolbar and Ctrl+Z run.
+  app.controller.breakGroup();
   app.controller.value = TextEditingValue(
     text: updated,
     selection: TextSelection.collapsed(offset: (lineStart + (edit.after?.length ?? 0)).clamp(0, updated.length).toInt()),
   );
+  app.controller.breakGroup();
   Navigator.pop(sheetContext);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
@@ -678,7 +684,7 @@ Future<void> _previewFix(BuildContext context, BuildContext sheetContext, AppSta
     duration: const Duration(seconds: 12),
     action: SnackBarAction(label: 'Undo', onPressed: () {
       if (app.fileName == file && app.controller.text == updated) {
-        app.controller.value = previous;
+        app.controller.undo();
         messenger.showSnackBar(const SnackBar(content: Text('Fix undone')));
       } else {
         messenger.showSnackBar(const SnackBar(content: Text('The file changed since the fix. No code was overwritten.')));

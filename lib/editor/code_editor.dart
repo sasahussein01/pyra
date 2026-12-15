@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -309,12 +310,106 @@ TextSpan buildCodeSpan({
   return TextSpan(style: base.copyWith(color: palette.text), children: spans);
 }
 
-/// A text controller that paints Python with colour and error underlines.
+/// One point in a document's history: its text and where the caret was.
+class _EditorSnapshot {
+  const _EditorSnapshot(this.text, this.selection);
+  final String text;
+  final TextSelection selection;
+}
+
+/// A text controller that paints Python with colour and error underlines, and
+/// keeps the undo history for the document it holds.
+///
+/// One stack covers everything: typing, paste, a symbol bar insert, a
+/// completion, a quick fix, a replace-all and a format. Edits from the
+/// keyboard are grouped by a short pause; an edit the editor makes itself is
+/// ended on its own, so one undo takes back the whole insertion instead of
+/// peeling it off a character at a time.
 class CodeTextController extends TextEditingController {
   CodeTextController({super.text});
 
+  static const Duration _groupPause = Duration(milliseconds: 700);
+  static const int _historyLimit = 200;
+
+  final List<_EditorSnapshot> _past = [];
+  final List<_EditorSnapshot> _future = [];
+  _EditorSnapshot? _pending;
+  Timer? _groupTimer;
+  bool _applying = false;
+
+  /// Bumped whenever the history changes, so the toolbar can enable itself.
+  final ValueNotifier<int> historyRevision = ValueNotifier<int>(0);
+
   EditorPalette palette = EditorPalette.graphite;
   List<LintError> errors = const [];
+
+  bool get canUndo => _past.isNotEmpty || _pending != null;
+  bool get canRedo => _future.isNotEmpty;
+
+  @override
+  set value(TextEditingValue newValue) {
+    final before = super.value;
+    super.value = newValue;
+    if (_applying || newValue.text == before.text) return;
+    _pending ??= _EditorSnapshot(before.text, before.selection);
+    _groupTimer?.cancel();
+    _groupTimer = Timer(_groupPause, breakGroup);
+  }
+
+  /// Ends the current group. Call it before and after an edit the editor makes
+  /// itself, so that edit becomes one undo step.
+  void breakGroup() {
+    _groupTimer?.cancel();
+    _groupTimer = null;
+    final pending = _pending;
+    _pending = null;
+    if (pending == null) return;
+    _past.add(pending);
+    if (_past.length > _historyLimit) _past.removeAt(0);
+    _future.clear();
+    historyRevision.value++;
+  }
+
+  /// Forgets the history, for when the controller starts holding another file.
+  void clearHistory() {
+    _groupTimer?.cancel();
+    _groupTimer = null;
+    _pending = null;
+    _past.clear();
+    _future.clear();
+    historyRevision.value++;
+  }
+
+  void undo() {
+    breakGroup();
+    if (_past.isEmpty) return;
+    _future.add(_EditorSnapshot(text, selection));
+    _apply(_past.removeLast());
+    historyRevision.value++;
+  }
+
+  void redo() {
+    if (_future.isEmpty) return;
+    _past.add(_EditorSnapshot(text, selection));
+    _apply(_future.removeLast());
+    historyRevision.value++;
+  }
+
+  void _apply(_EditorSnapshot snapshot) {
+    _applying = true;
+    try {
+      super.value = TextEditingValue(text: snapshot.text, selection: snapshot.selection);
+    } finally {
+      _applying = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _groupTimer?.cancel();
+    historyRevision.dispose();
+    super.dispose();
+  }
 
   @override
   TextSpan buildTextSpan({
@@ -375,7 +470,6 @@ class CodeEditorState extends State<CodeEditor> {
   final ScrollController _gutterScroll = ScrollController();
   final ScrollController _horizontal = ScrollController();
   final FocusNode focusNode = FocusNode();
-  final UndoHistoryController undoHistory = UndoHistoryController();
 
   double get _lineHeight => widget.fontSize * 1.62;
   static const double _padV = 10;
@@ -405,7 +499,6 @@ class CodeEditorState extends State<CodeEditor> {
     _gutterScroll.dispose();
     _horizontal.dispose();
     focusNode.dispose();
-    undoHistory.dispose();
     super.dispose();
   }
 
@@ -584,7 +677,6 @@ class CodeEditorState extends State<CodeEditor> {
                             ),
                             TextField(
                               key: ValueKey(widget.document),
-                              undoController: undoHistory,
                               inputFormatters: [_CodeInputFormatter(widget.tabSize, widget.autoIndent)],
                               controller: widget.controller,
                               focusNode: focusNode,
@@ -766,10 +858,12 @@ class SymbolBar extends StatelessWidget {
   void _insert(String text, {int caretBack = 0}) {
     final value = controller.value;
     final selection = value.selection;
+    controller.breakGroup();
     if (!selection.isValid) {
       controller.text = value.text + text;
       controller.selection =
           TextSelection.collapsed(offset: controller.text.length - caretBack);
+      controller.breakGroup();
       return;
     }
     final selected = selection.textInside(value.text);
@@ -787,6 +881,7 @@ class SymbolBar extends StatelessWidget {
         extentOffset: selection.start + 1 + selected.length,
       );
     }
+    controller.breakGroup();
   }
 
   void _pair(String open, String close) {
@@ -837,36 +932,73 @@ class SymbolBar extends StatelessWidget {
 
     return SizedBox(
       height: 46,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Row(
         children: [
-          key('⇥', () => _insert(' ' * tabSize), width: 44),
-          key('#', () => _insert('#')),
-          key('(', () => _pair('(', ')')),
-          key(')', () => _insert(')')),
-          key('[', () => _pair('[', ']')),
-          key(']', () => _insert(']')),
-          key('{', () => _pair('{', '}')),
-          key('}', () => _insert('}')),
-          key(':', () => _insert(': ')),
-          key('"', () => _pair('"', '"')),
-          key("'", () => _pair("'", "'")),
-          key('=', () => _insert(' = ')),
-          key('+', () => _insert(' + ')),
-          key('-', () => _insert(' - ')),
-          key('*', () => _insert('*')),
-          key('/', () => _insert('/')),
-          key('<', () => _insert('<')),
-          key('>', () => _insert('>')),
-          key('.', () => _insert('.')),
-          key('_', () => _insert('_')),
-          key(',', () => _insert(', ')),
-          key('', onUndo, icon: Icons.undo_rounded),
-          key('', onRedo, icon: Icons.redo_rounded),
-          key('', onFind, icon: Icons.search_rounded),
-          key('', onFormat, icon: Icons.auto_fix_high_rounded),
+          // Undo and redo stay put while the symbol strip scrolls: on a phone
+          // there is no Ctrl key, so these are the whole feature.
+          ValueListenableBuilder<int>(
+            valueListenable: controller.historyRevision,
+            builder: (context, _, __) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _historyKey(Icons.undo_rounded, 'Undo', controller.canUndo, onUndo),
+                _historyKey(Icons.redo_rounded, 'Redo', controller.canRedo, onRedo),
+                Container(
+                  width: 1,
+                  height: 24,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  color: c.line,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              children: [
+                key('⇥', () => _insert(' ' * tabSize), width: 44),
+                key('#', () => _insert('#')),
+                key('(', () => _pair('(', ')')),
+                key(')', () => _insert(')')),
+                key('[', () => _pair('[', ']')),
+                key(']', () => _insert(']')),
+                key('{', () => _pair('{', '}')),
+                key('}', () => _insert('}')),
+                key(':', () => _insert(': ')),
+                key('"', () => _pair('"', '"')),
+                key("'", () => _pair("'", "'")),
+                key('=', () => _insert(' = ')),
+                key('+', () => _insert(' + ')),
+                key('-', () => _insert(' - ')),
+                key('*', () => _insert('*')),
+                key('/', () => _insert('/')),
+                key('<', () => _insert('<')),
+                key('>', () => _insert('>')),
+                key('.', () => _insert('.')),
+                key('_', () => _insert('_')),
+                key(',', () => _insert(', ')),
+                key('', onFind, icon: Icons.search_rounded),
+                key('', onFormat, icon: Icons.auto_fix_high_rounded),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _historyKey(IconData icon, String label, bool enabled, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: IconButton(
+        tooltip: label,
+        onPressed: enabled ? onTap : null,
+        iconSize: 18,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.all(6),
+        constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        icon: Icon(icon),
       ),
     );
   }
@@ -1006,7 +1138,9 @@ class _ImportPopupState extends State<_ImportPopup> {
                   final next = TextEditingValue(text: value.text.replaceRange(begin, cursor + tail, entry.key),
                     selection: TextSelection.collapsed(offset: begin + entry.key.length));
                   _lastApplied = next;
+                  widget.controller.breakGroup();
                   widget.controller.value = next;
+                  widget.controller.breakGroup();
                 }, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [
                   Expanded(child: Text(entry.key, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12, color: c.ink))),
                   const SizedBox(width: 4),
@@ -1063,8 +1197,10 @@ class CompletionBar extends StatelessWidget {
             final end = value.selection.end;
             final start = end - prefix.length;
             final tail = RegExp(r'^[A-Za-z_0-9]*').stringMatch(value.text.substring(end))!.length;
+            controller.breakGroup();
             controller.value = TextEditingValue(text: value.text.replaceRange(start, end + tail, name),
               selection: TextSelection.collapsed(offset: start + name.length));
+            controller.breakGroup();
           }))],
       ));
     },
@@ -1090,6 +1226,19 @@ class EditorShortcuts extends StatelessWidget {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
     final shift = keys.isShiftPressed;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyZ) {
+      if (keys.isShiftPressed) {
+        controller.redo();
+      } else {
+        controller.undo();
+      }
+      return KeyEventResult.handled;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyY) {
+      controller.redo();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.tab) {
       final value = controller.value;
       final selection = value.selection;
@@ -1100,6 +1249,7 @@ class EditorShortcuts extends StatelessWidget {
             .split('\n')
             .map((l) => shift ? l.replaceFirst(RegExp('^ {1,$tabSize}'), '') : ' ' * tabSize + l)
             .join('\n');
+        controller.breakGroup();
         controller.value = value.copyWith(
           text: value.text.replaceRange(start, selection.end, indented),
           selection: TextSelection(
@@ -1107,7 +1257,9 @@ class EditorShortcuts extends StatelessWidget {
             extentOffset: start + indented.length,
           ),
         );
+        controller.breakGroup();
       } else {
+        controller.breakGroup();
         controller.value = value.copyWith(
           text: value.text.replaceRange(
             selection.start,
@@ -1118,6 +1270,7 @@ class EditorShortcuts extends StatelessWidget {
             offset: selection.start + tabSize,
           ),
         );
+        controller.breakGroup();
       }
       return KeyEventResult.handled;
     }
@@ -1134,6 +1287,7 @@ class EditorShortcuts extends StatelessWidget {
         indent += ' ' * tabSize;
       }
       final insertion = '\n$indent';
+      controller.breakGroup();
       controller.value = value.copyWith(
         text: value.text.replaceRange(
           value.selection.start,
@@ -1144,6 +1298,7 @@ class EditorShortcuts extends StatelessWidget {
           offset: value.selection.start + insertion.length,
         ),
       );
+      controller.breakGroup();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

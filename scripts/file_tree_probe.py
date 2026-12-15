@@ -322,6 +322,109 @@ if sys.argv[1:] == ['extras']:
         raise SystemExit('; '.join(failures))
     raise SystemExit
 
+if sys.argv[1:] == ['undo']:
+    failures = []
+
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as exc:
+            failures.append(f'{name}: {exc!r}')
+            print(f'FAILED {name}: {exc!r}', flush=True)
+            shot('undo_' + name)
+        else:
+            print(f'ok {name}', flush=True)
+
+    def focus_end():
+        adb('shell', 'input', 'tap', '200', '300')
+        time.sleep(2)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+        time.sleep(.5)
+
+    def new_line():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+        time.sleep(.5)
+
+    def wait_count(path, needle, count, timeout=15):
+        deadline = time.time() + timeout
+        text = ''
+        while time.time() < deadline:
+            text = read_workspace(path)
+            if text.count(needle) == count:
+                return text
+            time.sleep(.5)
+        raise AssertionError(f'{needle!r} count {text.count(needle)} != {count}; file {text[-200:]!r}')
+
+    def buttons_visible():
+        expect('Undo')
+        expect('Redo')
+        shot('91_undo_buttons')
+
+    def typing_undo():
+        focus_end()
+        new_line()
+        enter('zzz')
+        wait_for('undo_demo.py', 'zzz')
+        tap('Undo')
+        wait_for('undo_demo.py', 'zzz', present=False)
+        shot('92_typing_undone')
+        tap('Redo')
+        wait_for('undo_demo.py', 'zzz')
+        shot('93_typing_redone')
+
+    def completion_undo():
+        focus_end()
+        new_line()
+        enter('tal')
+        time.sleep(1.8)
+        expect('tally_rows')
+        shot('94_completion_offered')
+        tap('tally_rows')
+        wait_count('undo_demo.py', 'tally_rows', 2)
+        shot('95_completion_applied')
+        tap('Undo')
+        text = wait_count('undo_demo.py', 'tally_rows', 1)
+        assert 'tal' in text, 'the undo took back more than the completion'
+        shot('96_completion_undone_in_one_step')
+
+    def keyboard_undo():
+        focus_end()
+        new_line()
+        enter('qwe')
+        wait_for('undo_demo.py', 'qwe')
+        adb('shell', 'input', 'keycombination', '113', '54')
+        wait_for('undo_demo.py', 'qwe', present=False)
+        shot('97_ctrl_z')
+        adb('shell', 'input', 'keycombination', '113', '59', '54')
+        wait_for('undo_demo.py', 'qwe')
+        shot('98_ctrl_shift_z')
+
+    def replace_undo():
+        focus_end()
+        tap('Menu')
+        tap('Find and replace')
+        enter('value')
+        tap_edit(1)
+        enter('count')
+        tap('Replace all')
+        time.sleep(1.5)
+        text = read_workspace('undo_demo.py')
+        assert 'value = 1' not in text, text
+        shot('99_replace_applied')
+        tap('Done')
+        time.sleep(1.5)
+        tap('Undo')
+        wait_for('undo_demo.py', 'value = 1')
+        shot('100_replace_undone')
+
+    for name, fn in [('buttons_visible', buttons_visible), ('typing_undo', typing_undo),
+                     ('completion_undo', completion_undo), ('keyboard_undo', keyboard_undo),
+                     ('replace_undo', replace_undo)]:
+        step(name, fn)
+    if failures:
+        raise SystemExit('; '.join(failures))
+    raise SystemExit
+
 if sys.argv[1:] == ['quickfix']:
     adb('shell', 'input', 'tap', '78', '2123')
     time.sleep(2)

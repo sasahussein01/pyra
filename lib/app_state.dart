@@ -157,6 +157,7 @@ class AppState extends ChangeNotifier {
         if (text.isNotEmpty) {
           fileName = name;
           controller.text = text;
+          controller.clearHistory();
           dirty = false;
         }
       } else {
@@ -240,6 +241,7 @@ class AppState extends ChangeNotifier {
     fileName = name;
     if (!_openTabs.contains(name)) _openTabs.add(name);
     controller.text = text.isEmpty ? '' : text;
+    controller.clearHistory();
     dirty = false;
     notifyListeners();
     _scheduleLint(immediate: true);
@@ -292,6 +294,7 @@ class AppState extends ChangeNotifier {
       fileName = _openTabs.isNotEmpty ? _openTabs.last : files.first.name;
       if (!_openTabs.contains(fileName)) _openTabs.add(fileName);
       controller.text = await Pyra.readFile(fileName);
+      controller.clearHistory();
       dirty = false;
       _scheduleLint(immediate: true);
     }
@@ -303,10 +306,12 @@ class AppState extends ChangeNotifier {
       final formatted = await Pyra.format(controller.text);
       if (formatted.trim().isNotEmpty) {
         final selection = controller.selection;
+        controller.breakGroup();
         controller.text = formatted;
         controller.selection = TextSelection.collapsed(
           offset: selection.baseOffset.clamp(0, formatted.length),
         );
+        controller.breakGroup();
       }
     } catch (_) {}
   }
