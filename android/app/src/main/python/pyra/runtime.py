@@ -664,6 +664,78 @@ def _load_native_tkinter():
     return module
 
 
+def needs_native_window(code, filename):
+    import ast
+    try:
+        tree = ast.parse(code, filename)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(item.name.split(".")[0] == "tkinter" for item in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "tkinter":
+            return True
+    return False
+
+
+def native_extension_available():
+    _load_native_tkinter()
+    return True
+
+
+def _load_stdlib_tk(files):
+    import importlib.util
+    path = os.path.join(files, "native-tkinter")
+    spec = importlib.util.spec_from_file_location("tkinter", os.path.join(path, "__init__.py"),
+                                                 submodule_search_locations=[path])
+    tk = importlib.util.module_from_spec(spec)
+    sys.modules["tkinter"] = tk
+    spec.loader.exec_module(tk)
+    return tk
+
+
+def _native_tk_env(files):
+    os.environ.update(TCL_LIBRARY=os.path.join(files, "tcl8.6"),
+                      TK_LIBRARY=os.path.join(files, "tk8.6"),
+                      HOME=files, DISPLAY=":0.0")
+
+
+def run_native_script(run_id, code, filename, files):
+    """Only called on SDL's owning thread, after the native library loads."""
+    from java import jclass
+    saved = {key: sys.modules.pop(key) for key in list(sys.modules)
+             if key == "tkinter" or key.startswith("tkinter.")}
+    tk = None
+    try:
+        _native_tk_env(files)
+        _load_native_tkinter()
+        tk = _load_stdlib_tk(files)
+        jclass("android.util.Log").i("pyra-native-tk", "Editor run using " + tk.__file__ + ": " + filename)
+    except BaseException:
+        jclass("android.util.Log").e("pyra-native-tk", traceback.format_exc())
+    if tk is None:
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+        return False  # User code has not run, so fallback is safe.
+    try:
+        _THREADS[run_id] = threading.get_ident()
+        _execute(run_id, code, filename)
+        return True
+    finally:
+        root = getattr(tk, "_default_root", None)
+        if root is not None:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+
+
 def native_window_probe(files, native_libs):
     """Debug-only window on SDL's actual UI thread, with no shim calls."""
     import importlib.util

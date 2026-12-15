@@ -20,7 +20,7 @@ import java.io.FileOutputStream
 class TkActivity : SDLActivity() {
     override fun onCreate(saved: Bundle?) {
         val files = filesDir
-        probeActivity = if (intent.getBooleanExtra("nativeProbe", false)) this else null
+        probeActivity = if (intent.getBooleanExtra("nativeProbe", false) || intent.getBooleanExtra("nativeRun", false)) this else null
         try {
             unpack("tcl8.6", File(files, "tcl8.6"))
             unpack("tk8.6", File(files, "tk8.6"))
@@ -79,17 +79,33 @@ class TkActivity : SDLActivity() {
     }
 
     companion object {
+        data class NativeRun(val id: String, val code: String, val file: String)
+        @Volatile var pendingRun: NativeRun? = null
+        @Volatile var renderer: String = "App"
         @Volatile private var probeActivity: TkActivity? = null
 
         @JvmStatic
         fun runNativeProbe(): Boolean {
             val activity = probeActivity ?: return false
+            val request = pendingRun
+            pendingRun = null
             try {
                 val runtime = Python.getInstance().getModule("pyra.runtime")
-                runtime.callAttr("native_window_probe", activity.filesDir.absolutePath,
-                    activity.applicationInfo.nativeLibraryDir)
+                if (request == null) {
+                    runtime.callAttr("native_window_probe", activity.filesDir.absolutePath,
+                        activity.applicationInfo.nativeLibraryDir)
+                } else {
+                    renderer = "Native tkinter"
+                    val ran = runtime.callAttr("run_native_script", request.id, request.code, request.file,
+                        activity.filesDir.absolutePath).toBoolean()
+                    if (!ran) {
+                        renderer = "App fallback"
+                        runtime.callAttr("run", request.id, request.code, request.file)
+                    }
+                }
             } catch (e: Throwable) {
-                Log.e("pyra-native-tk", "Native window probe failed", e)
+                Log.e("pyra-native-tk", "Native window run failed", e)
+                if (request != null) PyraBridge.event(request.id, "exit", "{\"status\":1,\"elapsed\":0}")
             }
             return true
         }

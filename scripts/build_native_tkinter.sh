@@ -32,9 +32,8 @@ done
 "$toolchain/llvm-readelf" -d "$libs/libpyra_tkinter.so" | grep 'NEEDED'
 "$toolchain/llvm-nm" -D --defined-only "$libs/libpyra_tkinter.so" | grep 'PyInit__tkinter'
 
-# Keep the stdlib package isolated from the production shim during the device probe.
+# Ship the complete version-matched tkinter package, separate from the fallback.
 stdlib="$root/android/app/src/main/assets/native-tkinter"
 mkdir -p "$stdlib"
-for file in __init__.py constants.py font.py ttk.py; do
-  curl -fSL --retry 3 "https://raw.githubusercontent.com/python/cpython/v$version/Lib/tkinter/$file" -o "$stdlib/$file"
-done
+curl -fSL --retry 3 "https://www.python.org/ftp/python/$version/Python-$version.tgz" -o "$work/python.tgz"
+tar -xzf "$work/python.tgz" -C "$stdlib" --strip-components=3 "Python-$version/Lib/tkinter"

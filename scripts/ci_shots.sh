@@ -125,6 +125,26 @@ adb shell am start -n $PKG/.MainActivity --es screen selftest
 sleep 55
 adb exec-out screencap -p > shots/09_selftest.png
 
+# Run a normal saved script via the editor's visible Run action.
+adb shell am force-stop $PKG
+adb shell run-as $PKG mkdir -p files/scripts
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_editor_demo.py"' < scripts/native_tk_editor_demo.py
+adb shell am start -n $PKG/.MainActivity --es file native_editor_demo.py --es tkrenderer 1
+sleep 18
+adb exec-out screencap -p > shots/41_native_editor_source.png
+adb shell input tap 988 203
+sleep 16
+adb exec-out screencap -p > shots/42_native_editor_run.png
+
+# Force only the native loader refusal in debug; a normal Tk script must still
+# run via its compatibility renderer through the editor's same Run button.
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file tk_demo.py --es tkrenderer 1 --es nativefail 1
+sleep 17
+adb shell input tap 988 203
+sleep 15
+adb exec-out screencap -p > shots/43_native_fallback.png
+
 # Separate debug-only activity with native CPython/Tk. No shim drawing.
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen nativeprobe
