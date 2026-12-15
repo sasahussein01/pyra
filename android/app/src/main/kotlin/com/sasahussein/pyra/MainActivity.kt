@@ -134,7 +134,11 @@ class MainActivity : FlutterActivity() {
         )
 
         MethodChannel(messenger, "pyra/python").setMethodCallHandler { call, result ->
-            dispatch(call, result)
+            try {
+                dispatch(call, result)
+            } catch (e: Exception) {
+                result.error("pyra_action", e.message ?: "Action failed", null)
+            }
         }
     }
 
@@ -169,14 +173,36 @@ class MainActivity : FlutterActivity() {
                 writeScript(call.argument<String>("name") ?: "", call.argument<String>("content") ?: "")
                 result.success(true)
             }
+            "browseFiles" -> result.success(browseScripts(call.argument<String>("folder") ?: ""))
+            "createFolder" -> {
+                val target = scriptPath(call.argument<String>("name") ?: "")
+                check(target.mkdir()) { "Could not create folder or the name is already in use" }
+                result.success(true)
+            }
+            "createFile" -> {
+                val target = scriptPath(call.argument<String>("name") ?: "")
+                check(target.createNewFile()) { "That name is already in use" }
+                target.writeText(call.argument<String>("content") ?: "")
+                result.success(true)
+            }
             "deleteFile" -> {
-                File(scriptsDir(), call.argument<String>("name") ?: "").delete()
+                val target = scriptPath(call.argument<String>("name") ?: "")
+                check(target.delete()) { "Could not delete. Folders must be empty." }
                 result.success(true)
             }
             "renameFile" -> {
-                val from = call.argument<String>("from") ?: ""
-                val to = call.argument<String>("to") ?: ""
-                result.success(File(scriptsDir(), from).renameTo(File(scriptsDir(), to)))
+                val from = scriptPath(call.argument<String>("from") ?: "")
+                val to = scriptPath(call.argument<String>("to") ?: "")
+                check(!to.exists()) { "That name is already in use" }
+                check(from.renameTo(to)) { "Could not rename" }
+                result.success(true)
+            }
+            "duplicateFile" -> {
+                val from = scriptPath(call.argument<String>("from") ?: "")
+                val to = scriptPath(call.argument<String>("to") ?: "")
+                check(from.isFile) { "File not found" }
+                from.copyTo(to, overwrite = false)
+                result.success(true)
             }
             // Lets CI open a screen deterministically instead of tapping.
             "initialScreen" -> result.success(intent?.getStringExtra("screen") ?: "")
@@ -263,26 +289,49 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun listScripts(): List<Map<String, Any?>> =
-        (scriptsDir().listFiles() ?: emptyArray())
-            .filter { it.isFile && it.name.endsWith(".py") }
-            .sortedBy { it.name.lowercase() }
-            .map {
-                mapOf(
-                    "name" to it.name,
-                    "size" to it.length(),
-                    "modified" to it.lastModified()
-                )
-            }
+    private fun scriptPath(name: String, rootAllowed: Boolean = false): File {
+        val root = scriptsDir().canonicalFile
+        if (rootAllowed && name.isEmpty()) return root
+        require(name.isNotBlank() && !name.startsWith('/') && !name.contains('\\') &&
+                name.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+            "Invalid workspace path"
+        }
+        val target = File(root, name).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) { "Invalid workspace path" }
+        return target
+    }
+
+    private fun scriptInfo(f: File, root: File): Map<String, Any?> = mapOf(
+        "name" to f.relativeTo(root).invariantSeparatorsPath,
+        "size" to if (f.isFile) f.length() else 0,
+        "modified" to f.lastModified(),
+        "directory" to f.isDirectory,
+    )
+
+    private fun browseScripts(folder: String): List<Map<String, Any?>> {
+        val root = scriptsDir().canonicalFile
+        val dir = scriptPath(folder, rootAllowed = true)
+        check(dir.isDirectory) { "Folder not found" }
+        return dir.listFiles().orEmpty()
+            .filter { it.canonicalPath == it.absolutePath }
+            .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            .map { scriptInfo(it, root) }
+    }
+
+    private fun listScripts(): List<Map<String, Any?>> {
+        val root = scriptsDir().canonicalFile
+        return root.walkTopDown().onEnter { it.canonicalPath == it.absolutePath }
+            .filter { it.isFile && it.canonicalPath == it.absolutePath && it.extension == "py" }
+            .sortedBy { it.path.lowercase() }.map { scriptInfo(it, root) }.toList()
+    }
 
     private fun readScript(name: String): String {
-        val f = File(scriptsDir(), name)
+        val f = scriptPath(name)
         return if (f.isFile) f.readText() else ""
     }
 
     private fun writeScript(name: String, content: String) {
-        if (name.isBlank()) return
-        File(scriptsDir(), name).writeText(content)
+        scriptPath(name).writeText(content)
     }
 
     private fun readSettings(): String {

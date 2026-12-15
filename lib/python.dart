@@ -69,16 +69,19 @@ class RunEvent {
 }
 
 class ScriptFile {
-  const ScriptFile({required this.name, required this.size, required this.modified});
+  const ScriptFile({required this.name, required this.size, required this.modified, this.directory = false});
 
   final String name;
   final int size;
   final int modified;
+  final bool directory;
+  String get leaf => name.split('/').last;
 
   factory ScriptFile.fromMap(Map<dynamic, dynamic> map) => ScriptFile(
         name: (map['name'] ?? '').toString(),
         size: (map['size'] as num?)?.toInt() ?? 0,
         modified: (map['modified'] as num?)?.toInt() ?? 0,
+        directory: map['directory'] == true,
       );
 }
 
@@ -173,6 +176,23 @@ class Pyra {
         .whereType<Map>()
         .map(ScriptFile.fromMap)
         .toList(growable: false);
+  }
+
+  static Future<List<ScriptFile>> browseFiles(String folder) async {
+    final raw = await _method.invokeMethod<List<dynamic>>('browseFiles', {'folder': folder});
+    return (raw ?? const []).whereType<Map>().map(ScriptFile.fromMap).toList();
+  }
+
+  static Future<void> createFolder(String name) async {
+    await _method.invokeMethod<bool>('createFolder', {'name': name});
+  }
+
+  static Future<void> createFile(String name, String content) async {
+    await _method.invokeMethod<bool>('createFile', {'name': name, 'content': content});
+  }
+
+  static Future<void> duplicateFile(String from, String to) async {
+    await _method.invokeMethod<bool>('duplicateFile', {'from': from, 'to': to});
   }
 
   static Future<String> readFile(String name) async =>

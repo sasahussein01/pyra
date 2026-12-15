@@ -105,6 +105,8 @@ class AppState extends ChangeNotifier {
 
   Settings settings = Settings();
   String fileName = 'main.py';
+  final List<String> _openTabs = [];
+  List<String> get openTabs => List.unmodifiable(_openTabs);
   bool dirty = false;
   bool booted = false;
   bool linting = false;
@@ -161,6 +163,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     notifyListeners();
+    if (!_openTabs.contains(fileName)) _openTabs.add(fileName);
     _scheduleLint(immediate: true);
 
     // Starting CPython takes a moment; do it after the first frame.
@@ -219,33 +222,66 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> openFile(String name) async {
+    if (_openTabs.contains(name) && name == fileName) return;
     await saveNow();
     final text = await Pyra.readFile(name);
     fileName = name;
+    if (!_openTabs.contains(name)) _openTabs.add(name);
     controller.text = text.isEmpty ? '' : text;
     dirty = false;
     notifyListeners();
     _scheduleLint(immediate: true);
   }
 
+  Future<void> closeTab(String name) async {
+    if (!_openTabs.contains(name) || _openTabs.length < 2) return;
+    if (fileName == name) {
+      final i = _openTabs.indexOf(name);
+      await openFile(_openTabs[i == 0 ? 1 : i - 1]);
+    }
+    _openTabs.remove(name);
+    notifyListeners();
+  }
+
   Future<void> newFile(String name) async {
-    await saveNow();
     final safe = name.endsWith('.py') ? name : '$name.py';
-    await Pyra.writeFile(safe, '# $safe\n\n');
-    files = await Pyra.files();
+    await Pyra.createFile(safe, '# ${safe.split('/').last}\n\n');
     await openFile(safe);
+    files = await Pyra.files();
+    notifyListeners();
+  }
+
+  Future<void> renameWorkspaceEntry(String from, String to) async {
+    await saveNow();
+    if (!await Pyra.renameFile(from, to)) return;
+    for (var i = 0; i < _openTabs.length; i++) {
+      final name = _openTabs[i];
+      if (name == from || name.startsWith('$from/')) _openTabs[i] = '$to${name.substring(from.length)}';
+    }
+    if (fileName == from || fileName.startsWith('$from/')) {
+      fileName = '$to${fileName.substring(from.length)}';
+    }
+    files = await Pyra.files();
+    _scheduleLint(immediate: true);
+    notifyListeners();
   }
 
   Future<void> deleteFile(String name) async {
+    await saveNow();
     await Pyra.deleteFile(name);
+    _openTabs.remove(name);
     files = await Pyra.files();
-    if (files.isNotEmpty) {
-      await openFile(files.first.name);
-    } else {
-      fileName = 'main.py';
-      controller.text = '';
-      await Pyra.writeFile(fileName, '');
-      files = await Pyra.files();
+    if (fileName == name) {
+      _saveTimer?.cancel();
+      if (files.isEmpty) {
+        await Pyra.createFile('main.py', '');
+        files = await Pyra.files();
+      }
+      fileName = _openTabs.isNotEmpty ? _openTabs.last : files.first.name;
+      if (!_openTabs.contains(fileName)) _openTabs.add(fileName);
+      controller.text = await Pyra.readFile(fileName);
+      dirty = false;
+      _scheduleLint(immediate: true);
     }
     notifyListeners();
   }

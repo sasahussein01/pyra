@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../python.dart';
@@ -12,8 +13,10 @@ class FilesScreen extends StatefulWidget {
 }
 
 class _FilesScreenState extends State<FilesScreen> {
-  List<ScriptFile> _files = const [];
+  String _folder = '';
+  List<ScriptFile> _entries = const [];
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -22,89 +25,81 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   Future<void> _refresh() async {
-    final files = await Pyra.files();
-    if (mounted) {
-      setState(() {
-        _files = files;
-        _loading = false;
-      });
+    final folder = _folder;
+    try {
+      final entries = await Pyra.browseFiles(folder);
+      if (mounted && _folder == folder) {
+        setState(() {
+          _entries = entries;
+          _error = null;
+          _loading = false;
+        });
+      }
+    } on PlatformException catch (e) {
+      if (mounted && _folder == folder) {
+        setState(() {
+          _error = e.message ?? 'Could not open folder';
+          _loading = false;
+        });
+      }
     }
   }
 
-  Future<void> _create() async {
-    final app = AppScope.of(context);
-    final controller = TextEditingController(text: 'script.py');
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        final c = AppColors.of(context);
-        return AlertDialog(
-          backgroundColor: c.surface,
-          title: Text(
-            'New script',
-            style: TextStyle(fontFamily: 'Inter', color: c.ink, fontSize: 17),
-          ),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            style: TextStyle(fontFamily: 'JetBrainsMono', color: c.ink),
-            decoration: InputDecoration(
-              hintText: 'name.py',
-              hintStyle: TextStyle(color: c.inkFaint),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text('Cancel', style: TextStyle(color: c.inkSoft)),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-              style: FilledButton.styleFrom(backgroundColor: c.primary),
-              child: const Text('Create'),
-            ),
-          ],
-        );
-      },
-    );
-    if (name != null && name.isNotEmpty) {
-      await app.newFile(name);
-      await _refresh();
+  void _browse(String folder) {
+    setState(() {
+      _folder = folder;
+      _loading = true;
+    });
+    _refresh();
+  }
+
+  String _path(String leaf) => _folder.isEmpty ? leaf : '$_folder/$leaf';
+
+  Future<String?> _askName(String title, {String initial = ''}) =>
+      showDialog<String>(context: context, builder: (_) => _NameDialog(title: title, initial: initial));
+
+  Future<void> _action(Future<void> Function() act) async {
+    try {
+      await act();
+      if (mounted) await _refresh();
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'Action failed')));
+      }
     }
   }
 
-  Future<void> _confirmDelete(ScriptFile file) async {
+  Future<void> _create(bool folder) async {
     final app = AppScope.of(context);
-    final c = AppColors.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: c.surface,
-        title: Text(
-          'Delete ${file.name}?',
-          style: TextStyle(fontFamily: 'Inter', color: c.ink, fontSize: 16),
-        ),
-        content: Text(
-          'This removes the file from the app.',
-          style: TextStyle(fontFamily: 'Inter', color: c.inkSoft, fontSize: 13),
-        ),
+    final leaf = await _askName(folder ? 'New folder' : 'New script', initial: folder ? '' : 'script.py');
+    if (!mounted || leaf == null) return;
+    await _action(() => folder ? Pyra.createFolder(_path(leaf)) : app.newFile(_path(leaf)));
+  }
+
+  Future<void> _change(ScriptFile entry, String action) async {
+    final app = AppScope.of(context);
+    if (action == 'Delete') {
+      final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: Text('Delete ${entry.leaf}?'),
+        content: Text(entry.directory ? 'Only an empty folder can be deleted.' : 'This removes the file from Pyra.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: TextStyle(color: c.inkSoft)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: c.danger),
-            child: const Text('Delete'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
         ],
-      ),
-    );
-    if (ok == true) {
-      await app.deleteFile(file.name);
-      await _refresh();
+      ));
+      if (mounted && confirmed == true) await _action(() => app.deleteFile(entry.name));
+      return;
     }
+    final leaf = await _askName(action, initial: action == 'Rename' ? entry.leaf : 'copy_${entry.leaf}');
+    if (!mounted || leaf == null || _path(leaf) == entry.name) return;
+    await _action(() async {
+      if (action == 'Rename') {
+        await app.renameWorkspaceEntry(entry.name, _path(leaf));
+      } else {
+        await app.saveNow();
+        await Pyra.duplicateFile(entry.name, _path(leaf));
+      }
+    });
   }
 
   @override
@@ -112,110 +107,97 @@ class _FilesScreenState extends State<FilesScreen> {
     final app = AppScope.of(context);
     final c = AppColors.of(context);
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AuroraBackdrop(
-        child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 12, 6),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.ink),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Scripts',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _create,
-                      icon: Icon(Icons.add_rounded, color: c.primary),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: _loading
-                    ? Center(
-                        child: CircularProgressIndicator(color: c.primary, strokeWidth: 2),
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                        children: [
-                          for (final file in _files)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(Radii.md),
-                                  onTap: () async {
-                                    await app.openFile(file.name);
-                                    if (context.mounted) Navigator.of(context).pop();
-                                  },
-                                  onLongPress: () => _confirmDelete(file),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 13),
-                                    decoration: BoxDecoration(
-                                      color: c.surface.withValues(alpha: 0.72),
-                                      borderRadius: BorderRadius.circular(Radii.md),
-                                      border: Border.all(
-                                        color: file.name == app.fileName
-                                            ? c.primary
-                                            : c.line,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.description_outlined,
-                                          size: 18,
-                                          color: file.name == app.fileName
-                                              ? c.primary
-                                              : c.inkSoft,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            file.name,
-                                            style: TextStyle(
-                                              fontFamily: 'JetBrainsMono',
-                                              fontSize: 13,
-                                              color: c.ink,
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          '${(file.size / 1024).toStringAsFixed(1)} kB',
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 11,
-                                            color: c.inkFaint,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+      appBar: AppBar(
+        title: const Text('Files'),
+        actions: [
+          IconButton(tooltip: 'New folder', onPressed: () => _create(true), icon: const Icon(Icons.create_new_folder_outlined)),
+          IconButton(tooltip: 'New script', onPressed: () => _create(false), icon: const Icon(Icons.note_add_outlined)),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          ListTile(
+            leading: IconButton(
+              tooltip: 'Parent folder',
+              onPressed: _folder.isEmpty ? null : () => _browse(_folder.split('/').take(_folder.split('/').length - 1).join('/')),
+              icon: const Icon(Icons.arrow_upward_rounded),
+            ),
+            title: Text(_folder.isEmpty ? 'Workspace' : 'Workspace / $_folder', maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          Divider(height: 1, color: c.line),
+          Expanded(child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+              ? Center(child: Text(_error!))
+              : _entries.isEmpty
+                ? const Center(child: Text('This folder is empty.'))
+                : ListView.builder(
+                  itemCount: _entries.length,
+                  itemBuilder: (context, i) {
+                    final entry = _entries[i];
+                    return ListTile(
+                      leading: Icon(entry.directory ? Icons.folder_outlined : Icons.description_outlined),
+                      title: Text(entry.leaf, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      selected: entry.name == app.fileName,
+                      onTap: entry.directory ? () => _browse(entry.name) : () => _action(() async {
+                        await app.openFile(entry.name);
+                        if (mounted) Navigator.of(this.context).pop();
+                      }),
+                      trailing: PopupMenuButton<String>(
+                        tooltip: 'Actions for ${entry.leaf}',
+                        onSelected: (value) => _change(entry, value),
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: 'Rename', child: Text('Rename')),
+                          if (!entry.directory) const PopupMenuItem(value: 'Duplicate', child: Text('Duplicate')),
+                          const PopupMenuItem(value: 'Delete', child: Text('Delete')),
                         ],
                       ),
-              ),
-            ],
-          ),
-        ),
+                    );
+                  },
+                )),
+        ]),
       ),
     );
   }
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.title, required this.initial});
+  final String title;
+  final String initial;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+  String? _error;
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\]'))) {
+      setState(() => _error = 'Enter a name without slashes.');
+      return;
+    }
+    Navigator.pop(context, name);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(controller: _controller, autofocus: true,
+      decoration: InputDecoration(labelText: 'Name', errorText: _error),
+      onSubmitted: (_) => _submit()),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: _submit, child: const Text('Save')),
+    ],
+  );
 }

@@ -119,6 +119,15 @@ adb shell input tap 78 2123
 sleep 5
 adb exec-out screencap -p > shots/20_pyflakes_sheet.png
 
+# ---- exercise workspace operations via the visible controls.
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen files
+sleep 15
+python3 scripts/file_tree_probe.py > shots/workspace_probe.txt 2>&1
+if [ $? -ne 0 ]; then
+  adb exec-out screencap -p > shots/28_workspace_probe_stopped.png
+fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

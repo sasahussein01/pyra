@@ -165,6 +165,29 @@ class _HomeScreenState extends State<HomeScreen> {
                   onErrors: () => _showProblems(context, app),
                 ),
               ),
+              if (app.openTabs.length > 1)
+                SizedBox(
+                  height: 42,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: app.openTabs.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 4),
+                    itemBuilder: (context, index) {
+                      final path = app.openTabs[index];
+                      return Tooltip(
+                        message: path,
+                        child: InputChip(
+                          label: Text(path.split('/').last),
+                          selected: path == app.fileName,
+                          onSelected: (_) => app.openFile(path),
+                          onDeleted: () => app.closeTab(path),
+                          deleteButtonTooltipMessage: 'Close ${path.split('/').last}',
+                        ),
+                      );
+                    },
+                  ),
+                ),
               Expanded(
                 child: SafeArea(
                   top: false,
@@ -495,7 +518,7 @@ class _ProblemsChip extends StatelessWidget {
               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (errors > 0) _count(Icons.error_outline, errors, const Color(0xFFE8A6A0)),
+              if (errors > 0) _count(Icons.error_outline_rounded, errors, const Color(0xFFE8A6A0)),
               if (errors > 0 && warnings > 0) const SizedBox(width: 7),
               if (warnings > 0) _count(Icons.warning_amber_rounded, warnings, const Color(0xFFFFCA75)),
               if (errors == 0 && warnings == 0)
@@ -614,7 +637,13 @@ class _ErrorBadge extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: 1.4)),
-      child: Text('$count', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (count > 0) ...[
+          Icon(kind == 'warning' ? Icons.warning_amber_rounded : Icons.error_outline_rounded, size: 12, color: color),
+          const SizedBox(width: 2),
+        ],
+        Text('$count', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color)),
+      ]),
     ),
   );
 }
