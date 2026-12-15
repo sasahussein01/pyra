@@ -66,7 +66,7 @@ object TclRender {
         }
         val parentId = o.optInt("parent", 0)
         val parent = if (parentId == 0) "." else "\$::pyra($parentId)"
-        val parentExists = if (parentId == 0) "1" else "\[info exists ::pyra($parentId)\]"
+        val parentExists = if (parentId == 0) "1" else "[info exists ::pyra(" + parentId + ")]"
         val parts = StringBuilder("set ::pyra($id) [$command $parent")
         opts.optString("text", "").let { if (it.isNotEmpty()) parts.append(" -text ${q(it)}") }
         if (opts.has("width")) parts.append(" -width ${opts.optInt("width")}")
