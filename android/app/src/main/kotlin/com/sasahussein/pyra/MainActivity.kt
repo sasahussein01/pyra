@@ -96,6 +96,11 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         PyraBridge.context = applicationContext
+        // CI asks for the Tk renderer with an intent extra, so a capture can
+        // show the same script drawn by Tk.
+        if (intent?.getStringExtra("tkrenderer") == "1") {
+            TkHost.wanted = true
+        }
 
         // Which renderer draws tkinter windows: real Tk, or the app's own.
         MethodChannel(messenger, "pyra/tk").setMethodCallHandler { call, result ->

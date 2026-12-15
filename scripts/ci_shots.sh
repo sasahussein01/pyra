@@ -79,6 +79,14 @@ adb shell input keyevent KEYCODE_BACK
 sleep 5
 adb exec-out screencap -p > shots/13_tk_console.png
 
+# ---- the same tkinter script, drawn by real Tk instead of the app
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen console --es demo tk_demo.py --es tkrenderer 1
+sleep 45
+adb exec-out screencap -p > shots/14_tk_real_renderer.png
+adb logcat -d -s pyra-tk:V pyra:V AndroidRuntime:E > shots/tk_renderer_logcat.txt
+grep -aE "pyra-tk|Tk_Init|tcl error" shots/tk_renderer_logcat.txt | tail -20
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest
