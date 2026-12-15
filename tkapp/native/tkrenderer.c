@@ -81,7 +81,7 @@ dequeue(void)
 /* ---- talking back to Kotlin --------------------------------------------- */
 
 static int
-fire(ClientData cd, Tcl_Interp *ip, int argc, const char *const *argv)
+fire(ClientData cd, Tcl_Interp *ip, int argc, const char **argv)
 {
     int id = 0;
 
