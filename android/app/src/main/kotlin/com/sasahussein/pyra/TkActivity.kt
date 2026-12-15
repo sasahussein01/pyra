@@ -43,16 +43,37 @@ class TkActivity : SDLActivity() {
     /** Tk draws inside SDL's surface; report where that surface is. */
     override fun onResume() {
         super.onResume()
+        // The surface view exists a moment after the window; look again then.
+        window?.decorView?.postDelayed({ reportSurface(0) }, 600)
+    }
+
+    private fun reportSurface(attempt: Int) {
         try {
-            val view = mSurface ?: return
+            val surface = findSurface(window?.decorView) ?: return
             val location = IntArray(2)
-            view.getLocationOnScreen(location)
+            surface.getLocationOnScreen(location)
             PyraBridge.tkSurfaceLeft = location[0]
             PyraBridge.tkSurfaceTop = location[1]
             Log.i("pyra", "Tk surface at ${location[0]},${location[1]}")
         } catch (t: Throwable) {
-            Log.w("pyra", "could not read the Tk surface position", t)
+            if (attempt >= 5) {
+                Log.w("pyra", "could not read the Tk surface position", t)
+            } else {
+                window?.decorView?.postDelayed({ reportSurface(attempt + 1) }, 400)
+            }
         }
+    }
+
+    private fun findSurface(view: android.view.View?): android.view.View? {
+        if (view == null) return null
+        if (view is android.view.SurfaceView) return view
+        if (view is android.view.ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val found = findSurface(view.getChildAt(index))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     override fun onDestroy() {
