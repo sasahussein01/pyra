@@ -98,6 +98,12 @@ adb shell am start -n $PKG/.MainActivity --es file fixed.py
 sleep 30
 adb exec-out screencap -p > shots/16_editor_clean.png
 
+# ---- pyflakes, not just the parser: an undefined name and an unused import
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file warn.py
+sleep 30
+adb exec-out screencap -p > shots/17_editor_pyflakes.png
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

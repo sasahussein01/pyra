@@ -53,6 +53,16 @@ FIXED = """def greet(name):
 greet("Mostafa")
 """
 
+WARN = """import os
+
+total = 6 * 7
+print(totl)
+"""
+
+post({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+      "params": {"name": "file_write",
+                 "arguments": {"name": "warn.py", "content": WARN}}})
+
 post({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
       "params": {"name": "file_write",
                  "arguments": {"name": "broken.py", "content": BROKEN}}})
