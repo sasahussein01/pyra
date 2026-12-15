@@ -101,36 +101,82 @@ if sys.argv[1:] == ['imports']:
     raise SystemExit
 
 if sys.argv[1:] == ['keyboard']:
-    # Start with the empty line below the unique local function declaration.
-    adb('shell', 'input', 'tap', '181', '474')
-    time.sleep(2)
-    enter('cu')
-    time.sleep(1.8)
-    shot('46_completion_local')
-    tap('custom_greet')
-    adb('shell', 'input', 'text', '(')
-    time.sleep(1)
-    shot('47_pair_match')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
-    enter('import%sjs')
-    shot('48_completion_stdlib')
-    tap('json')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
-    enter('if%sTrue:')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
-    enter('pass')
-    time.sleep(1.3)
-    assert '\n    pass' in read_workspace('editor_keys_demo.py')
-    shot('49_indent')
-    adb('shell', 'input', 'keycombination', '113', '54')
-    time.sleep(1.3)
-    shot('50_undo_typing')
-    adb('shell', 'input', 'keycombination', '113', '59', '54')
-    time.sleep(1.3)
-    shot('51_redo_typing')
-    adb('shell', 'input', 'swipe', '203', '346', '203', '346', '850')
-    time.sleep(2)
-    shot('52_selection_menu')
+    failures = []
+
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as exc:  # keep later cases independent of an early miss
+            failures.append(f'{name}: {exc!r}')
+            print(f'FAILED {name}: {exc!r}', flush=True)
+            shot('keyboard_' + name)
+        else:
+            print(f'ok {name}', flush=True)
+
+    def focus_blank_line():
+        # Tapping opens the keyboard and moves the caret; then move to a fresh
+        # blank line at the end of the file so the typed text has no neighbours.
+        adb('shell', 'input', 'tap', '200', '300')
+        time.sleep(2)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER', 'KEYCODE_ENTER')
+        time.sleep(1)
+
+    def completion_local():
+        focus_blank_line()
+        enter('cu')
+        time.sleep(1.8)
+        shot('46_completion_local')
+        expect('custom_greet')
+        tap('custom_greet')
+        time.sleep(1.2)
+        assert 'custom_greet' in read_workspace('editor_keys_demo.py')
+        shot('46b_completion_applied')
+
+    def pair():
+        adb('shell', 'input', 'text', '(')
+        time.sleep(1.2)
+        assert 'custom_greet()' in read_workspace('editor_keys_demo.py')
+        shot('47_pair_match')
+
+    def completion_stdlib():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
+        enter('import%sjs')
+        time.sleep(1.5)
+        shot('48_completion_stdlib')
+        tap('json')
+        time.sleep(1)
+
+    def autoindent():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
+        enter('if%sTrue:')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+        enter('pass')
+        time.sleep(1.3)
+        assert '\n    pass' in read_workspace('editor_keys_demo.py')
+        shot('49_indent')
+
+    def undo_redo():
+        adb('shell', 'input', 'keycombination', '113', '54')
+        time.sleep(1.3)
+        assert '\n    pass' not in read_workspace('editor_keys_demo.py')
+        shot('50_undo_typing')
+        adb('shell', 'input', 'keycombination', '113', '59', '54')
+        time.sleep(1.3)
+        assert '\n    pass' in read_workspace('editor_keys_demo.py')
+        shot('51_redo_typing')
+
+    def selection_menu():
+        adb('shell', 'input', 'swipe', '203', '346', '203', '346', '850')
+        time.sleep(2)
+        shot('52_selection_menu')
+
+    for name, fn in [('completion_local', completion_local), ('pair', pair),
+                     ('completion_stdlib', completion_stdlib), ('autoindent', autoindent),
+                     ('undo_redo', undo_redo), ('selection_menu', selection_menu)]:
+        step(name, fn)
+    if failures:
+        raise SystemExit('; '.join(failures))
     raise SystemExit
 
 if sys.argv[1:] == ['quickfix']:
