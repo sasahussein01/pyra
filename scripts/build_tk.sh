@@ -74,6 +74,7 @@ for abi in $ABIS; do
   ls -la "$APP/jniLibs/$abi"
 done
 
+mkdir -p "$APP/assets"
 rm -rf "$APP/assets/tcl8.6" "$APP/assets/tk8.6"
 cp -r "$AW/jni/tcl/library" "$APP/assets/tcl8.6"
 cp -r "$AW/jni/sdl2tk/library" "$APP/assets/tk8.6"
