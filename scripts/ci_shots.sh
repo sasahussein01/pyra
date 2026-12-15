@@ -148,6 +148,17 @@ adb shell input tap 988 203
 sleep 15
 adb exec-out screencap -p > shots/43_native_fallback.png
 
+# Highest-priority Android Tk compatibility check: keyboard taps into Tk Entry.
+adb shell am force-stop $PKG
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_tk_entry_demo.py"' < scripts/native_tk_entry_demo.py
+adb shell am start -n $PKG/.MainActivity --es file native_tk_entry_demo.py --es tkrenderer 1
+sleep 15
+adb shell input tap 988 203
+sleep 10
+python3 scripts/native_entry_ime_probe.py > shots/native_ime_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/64_native_ime_probe_stopped.png; fi
+adb logcat -d -s pyra-tk-parity:V > shots/native_parity_logcat.txt
+
 # Separate debug-only activity with native CPython/Tk. No shim drawing.
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen nativeprobe
