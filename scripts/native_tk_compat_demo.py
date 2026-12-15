@@ -118,20 +118,41 @@ def run_check(label, fn):
         evidence(label + ' FAILED', repr(e))
 
 
-def touch_tk_button(caption, attempt=0):
-    def walk(path):
-        for child in root.tk.splitlist(root.tk.call('winfo', 'children', path)):
-            yield child
-            yield from walk(child)
+def walk(path):
+    for child in root.tk.splitlist(root.tk.call('winfo', 'children', path)):
+        yield child
+        yield from walk(child)
+
+
+def find_widget(caption):
     for path in walk('.'):
-        if root.tk.call('winfo', 'ismapped', path) != 1:
-            continue
         try:
+            if root.tk.call('winfo', 'ismapped', path) != 1:
+                continue
             if str(root.tk.call(path, 'cget', '-text')).replace('&', '').lower() == caption:
-                root.tk.call(path, 'invoke')
-                return
+                return path
         except tk.TclError:
             pass
+    return None
+
+
+def log_dialog_button(stage, caption):
+    """Report the button's screen box so the phone can tap it for real."""
+    def attempt(rounds=0):
+        path = find_widget(caption)
+        if path:
+            box = [int(root.tk.call(path, 'winfo', edge)) for edge in ('rootx', 'rooty', 'width', 'height')]
+            evidence('Dialog button geometry', f'{stage} ' + ' '.join(str(v) for v in box))
+        elif rounds < 10:
+            root.after(400, lambda: attempt(rounds + 1))
+    root.after(900, attempt)
+
+
+def touch_tk_button(caption, attempt=0):
+    path = find_widget(caption)
+    if path:
+        root.tk.call(path, 'invoke')
+        return
     if attempt < 6:
         root.after(500, lambda: touch_tk_button(caption, attempt + 1))
     else:
@@ -145,7 +166,9 @@ def touch_tk_button(caption, attempt=0):
 
 def native_dialog(stage, caption, call):
     root.after(500, lambda: evidence('Frame ready', stage))
-    root.after(4000, lambda: touch_tk_button(caption))
+    log_dialog_button(stage, caption)
+    # Fallback only: the phone normally taps the real button first.
+    root.after(9000, lambda: touch_tk_button(caption))
     run_check(stage, call)
 
 
@@ -198,7 +221,7 @@ def dialogs_stage():
     native_dialog('simpledialog', 'ok', lambda: simpledialog.askstring('Tk simpledialog', 'Value', initialvalue='Pyra', parent=root))
     run_check('Clipboard both directions', clipboard)
     root.after(500, intentional_callback)
-    root.after(1800, root.destroy)
+    root.after(2600, root.destroy)
 
 
 def intentional_callback():

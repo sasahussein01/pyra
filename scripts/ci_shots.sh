@@ -168,6 +168,22 @@ adb shell input tap 988 203
 python3 scripts/native_tk_compat_capture.py > shots/native_compat_probe.txt 2>&1
 if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/75_native_compat_stopped.png; fi
 
+# Item 8: the same toolkit measured at two screen densities.
+adb shell wm density reset
+adb shell am force-stop $PKG
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_tk_density_demo.py"' < scripts/native_tk_density_demo.py
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity --es file native_tk_density_demo.py --es tkrenderer 1
+sleep 12
+python3 scripts/native_density_probe.py 76_native_density_default shots/native_density_default_logcat.txt > shots/native_density_default_probe.txt 2>&1
+adb shell wm density 560
+adb shell am force-stop $PKG
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity --es file native_tk_density_demo.py --es tkrenderer 1
+sleep 14
+python3 scripts/native_density_probe.py 77_native_density_560 shots/native_density_560_logcat.txt > shots/native_density_560_probe.txt 2>&1
+adb shell wm density reset
+
 # Separate debug-only activity with native CPython/Tk. No shim drawing.
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen nativeprobe
