@@ -41,6 +41,7 @@ object TclRender {
             "geometry" -> geometry(id, o, opts)
             "value" -> value(id, o.optString("value", ""))
             "items" -> items(id, o)
+            "canvas" -> canvas(id, o)
             "destroy" -> listOf("catch {destroy \$::pyra($id)}")
             "menu" -> emptyList()
             else -> emptyList()
@@ -76,9 +77,8 @@ object TclRender {
         opts.optString("fg", "").let { if (it.isNotEmpty()) parts.append(" -fg ${q(it)}") }
         opts.optString("bg", "").let { if (it.isNotEmpty()) parts.append(" -bg ${q(it)}") }
         if (opts.has("font")) {
-            val f = opts.opt("font")
-            val size = if (f is JSONObject) f.optInt("size", 0) else 0
-            if (size > 0) parts.append(" -font {Helvetica ${size * 2}}")
+            val spec = font(opts.opt("font"))
+            if (spec != null) parts.append(" -font {$spec}")
         }
         if (kind == "Button") parts.append(" -command {::pyra_fire $id}")
         parts.append("]")
@@ -119,6 +119,65 @@ object TclRender {
             "catch {$w configure -text ${q(value)}}",
         )
     }
+
+    /** A tkinter font, either {"size": 16} or the ("family", 16, "bold") tuple. */
+    private fun font(f: Any?): String? {
+        var size = 0
+        var bold = false
+        when (f) {
+            is JSONObject -> {
+                size = f.optInt("size", 0)
+                bold = f.optString("weight", "").equals("bold", true) ||
+                    f.optBoolean("bold", false) ||
+                    f.optString("slant", "").equals("italic", true)
+            }
+            is org.json.JSONArray -> {
+                for (i in 0 until f.length()) {
+                    when (val v = f.opt(i)) {
+                        is Number -> size = v.toInt()
+                        is String -> if (v.equals("bold", true)) bold = true
+                    }
+                }
+            }
+            else -> return null
+        }
+        if (size <= 0) return null
+        return "Helvetica ${size * 2}${if (bold) " bold" else ""}"
+    }
+
+    /** Canvas items: the layer re-sends the whole list, so clear and redraw. */
+    private fun canvas(id: Int, o: JSONObject): List<String> {
+        val list = o.optJSONArray("items") ?: return emptyList()
+        val w = "\$::pyra($id)"
+        val guard = "if {[info exists ::pyra($id)]} "
+        val out = mutableListOf("${guard}{catch {$w delete all}}")
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val extra = StringBuilder()
+            item.optString("fill", "").let { if (it.isNotEmpty()) extra.append(" -fill ${q(it)}") }
+            item.optString("outline", "").let { if (it.isNotEmpty()) extra.append(" -outline ${q(it)}") }
+            if (item.has("width")) extra.append(" -width ${item.optInt("width")}")
+            val draw = when (item.optString("kind")) {
+                "rect" -> "create rectangle ${n(item, "x1")} ${n(item, "y1")} ${n(item, "x2")} ${n(item, "y2")}$extra"
+                "oval" -> "create oval ${n(item, "x1")} ${n(item, "y1")} ${n(item, "x2")} ${n(item, "y2")}$extra"
+                "line" -> {
+                    val coords = item.optJSONArray("coords")
+                    if (coords == null) continue
+                    val pts = (0 until coords.length()).joinToString(" ") { "${coords.optDouble(it, 0.0)}" }
+                    "create line $pts$extra"
+                }
+                "text" -> {
+                    val anchor = item.optString("anchor", "").let { if (it.isEmpty()) "" else " -anchor $it" }
+                    "create text ${n(item, "x")} ${n(item, "y")} -text ${q(item.optString("text", ""))}$anchor$extra"
+                }
+                else -> continue
+            }
+            out.add("${guard}{catch {$w $draw}}")
+        }
+        return out
+    }
+
+    private fun n(o: JSONObject, key: String): String = o.optDouble(key, 0.0).toString()
 
     private fun items(id: Int, o: JSONObject): List<String> {
         val w = "\$::pyra($id)"
