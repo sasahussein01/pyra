@@ -311,14 +311,16 @@ if sys.argv[1:] == ['extras']:
             for n in tree().iter('node')))
         # The drawer scrolls; a tap on an off-screen row lands on whatever is
         # under the finger instead.
+        screen = adb('shell', 'wm', 'size').decode()
+        height = int(re.findall(r'(\d+)x(\d+)', screen)[-1][1])
         for _ in range(4):
             rows = [n for n in tree().iter('node') if exact(n, 'Run selection')]
             if rows:
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', rows[-1].get('bounds', '')))
-                if y1 >= 0 and y2 <= 1598:
+                if y1 >= 0 and y2 <= height:
                     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
                     break
-            adb('shell', 'input', 'swipe', '360', '1300', '360', '900', '300')
+            adb('shell', 'input', 'swipe', '360', '1800', '360', '1300', '300')
             time.sleep(1)
         else:
             raise AssertionError('Run selection never came on screen')
@@ -327,6 +329,10 @@ if sys.argv[1:] == ['extras']:
         time.sleep(2.5)
         # The console has a Copy all control; the editor does not. Without it
         # the source text itself would satisfy the check below.
+        if not any(exact(n, 'Copy all') for n in tree().iter('node')):
+            pathlib.Path('shots', 'after_run_selection.txt').write_text('\n'.join(
+                f"{(n.get('text') or '')!r} {(n.get('content-desc') or '')!r} {n.get('bounds')}"
+                for n in tree().iter('node')))
         expect('Copy all')
         see('alpha only')
         text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
