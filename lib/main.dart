@@ -306,6 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
       isScrollControlled: true,
       builder: (_) => _ProblemsSheet(
         errors: app.errors,
+        onPreview: (problem, sheetContext) => _previewFix(context, sheetContext, app, problem),
         onJump: (problem) {
           Navigator.of(context).pop();
           _editorKey.currentState?.jumpToLine(problem.line, column: problem.col);
@@ -661,11 +662,72 @@ class _FindReplaceSheetState extends State<_FindReplaceSheet> {
   );
 }
 
+Future<void> _previewFix(BuildContext context, BuildContext sheetContext, AppState app, LintError problem) async {
+  final edit = problem.fix;
+  final previous = app.controller.value;
+  final file = app.fileName;
+  if (edit == null || app.lintedFile != file || app.lintedSource != previous.text) {
+    Navigator.pop(sheetContext);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The code changed. Wait for the Problems list to refresh.')));
+    return;
+  }
+  final lines = previous.text.split('\n');
+  final index = problem.line - 1;
+  if (index < 0 || index >= lines.length || lines[index] != edit.before) return;
+  final apply = await showDialog<bool>(context: sheetContext, builder: (ctx) => AlertDialog(
+    title: Text('Preview fix for line ${problem.line}'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Before'),
+      SelectableText(edit.before, style: const TextStyle(fontFamily: 'JetBrainsMono')),
+      const SizedBox(height: 12),
+      const Text('After'),
+      SelectableText(edit.after ?? '(remove this line)', style: const TextStyle(fontFamily: 'JetBrainsMono')),
+    ])),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        const Flexible(child: Text('Edits code. Review before applying.', style: TextStyle(fontSize: 11))),
+        const SizedBox(width: 8),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fix')),
+      ]),
+    ],
+  ));
+  if (apply != true || !context.mounted || !sheetContext.mounted) return;
+  if (app.fileName != file || app.controller.text != previous.text) return;
+  if (edit.after == null) {
+    lines.removeAt(index);
+  } else {
+    lines[index] = edit.after!;
+  }
+  final updated = lines.join('\n');
+  final lineStart = lines.take(index).fold<int>(0, (offset, line) => offset + line.length + 1);
+  app.controller.value = TextEditingValue(
+    text: updated,
+    selection: TextSelection.collapsed(offset: (lineStart + (edit.after?.length ?? 0)).clamp(0, updated.length).toInt()),
+  );
+  Navigator.pop(sheetContext);
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: const Text('Fix applied'),
+    duration: const Duration(seconds: 12),
+    action: SnackBarAction(label: 'Undo', onPressed: () {
+      if (app.fileName == file && app.controller.text == updated) {
+        app.controller.value = previous;
+        messenger.showSnackBar(const SnackBar(content: Text('Fix undone')));
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('The file changed since the fix. No code was overwritten.')));
+      }
+    }),
+  ));
+}
+
 class _ProblemsSheet extends StatelessWidget {
-  const _ProblemsSheet({required this.errors, required this.onJump});
+  const _ProblemsSheet({required this.errors, required this.onJump, required this.onPreview});
 
   final List<LintError> errors;
   final ValueChanged<LintError> onJump;
+  final void Function(LintError, BuildContext) onPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -731,6 +793,11 @@ class _ProblemsSheet extends StatelessWidget {
                         final e = errors[index];
                         return ListTile(
                           onTap: () => onJump(e),
+                          trailing: e.fix == null ? null : IconButton(
+                            tooltip: 'Preview fix for line ${e.line}',
+                            onPressed: () => onPreview(e, context),
+                            icon: const Icon(Icons.build_outlined, size: 19),
+                          ),
                           leading: Icon(
                             e.isError ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
                             color: e.isError ? c.danger : c.warn,
@@ -927,6 +994,7 @@ class _AppDrawer extends StatelessWidget {
                   isScrollControlled: true,
                   builder: (_) => _ProblemsSheet(
                     errors: app.errors,
+                    onPreview: (problem, sheetContext) => _previewFix(context, sheetContext, app, problem),
                     onJump: (problem) {
                       Navigator.of(context).pop();
                       editorKey.currentState?.jumpToLine(problem.line, column: problem.col);

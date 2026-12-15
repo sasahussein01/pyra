@@ -119,6 +119,9 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> python = {};
 
   Timer? _lintTimer;
+  int _lintGeneration = 0;
+  String? lintedFile;
+  String? lintedSource;
   Timer? _saveTimer;
 
   int get errorCount => errors.where((e) => e.isError).length;
@@ -188,17 +191,26 @@ class AppState extends ChangeNotifier {
 
   void _scheduleLint({bool immediate = false}) {
     _lintTimer?.cancel();
+    final generation = ++_lintGeneration;
     _lintTimer = Timer(
       Duration(milliseconds: immediate ? 60 : 520),
       () async {
+        final source = controller.text;
+        final file = fileName;
         linting = true;
         notifyListeners();
         try {
-          final found = await Pyra.lint(controller.text, fileName);
+          final found = await Pyra.lint(source, file);
+          if (generation != _lintGeneration) return;
           errors = found;
+          lintedSource = source;
+          lintedFile = file;
           lintFailure = null;
         } catch (e) {
+          if (generation != _lintGeneration) return;
           errors = const [];
+          lintedSource = null;
+          lintedFile = null;
           lintFailure = '$e';
         }
         linting = false;
@@ -308,6 +320,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _lintGeneration++;
     _lintTimer?.cancel();
     _saveTimer?.cancel();
     controller.dispose();

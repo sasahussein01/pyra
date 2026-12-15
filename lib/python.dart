@@ -12,6 +12,7 @@ class LintError {
     required this.message,
     required this.code,
     required this.severity,
+    this.fix,
   });
 
   final int line; // 1-based
@@ -20,6 +21,7 @@ class LintError {
   final String message;
   final String code;
   final String severity;
+  final LintEdit? fix;
 
   bool get isError => severity == 'error';
 
@@ -30,7 +32,17 @@ class LintError {
         message: (json['message'] ?? '').toString(),
         code: (json['code'] ?? '').toString(),
         severity: (json['severity'] ?? 'error').toString(),
+        fix: json['fix'] is Map<String, dynamic> ? LintEdit.fromJson(json['fix'] as Map<String, dynamic>) : null,
       );
+}
+
+class LintEdit {
+  const LintEdit(this.before, this.after);
+  final String before;
+  final String? after; // null means delete the line.
+
+  factory LintEdit.fromJson(Map<String, dynamic> json) =>
+      LintEdit(json['before'] as String, json['after'] as String?);
 }
 
 /// Anything the runtime pushes at the app while it works.

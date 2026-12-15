@@ -259,6 +259,55 @@ _FLAKE_CODES = {
 }
 
 
+def _unclosed_bracket_fix(source, filename, exc):
+    import io
+    import tokenize
+
+    if exc.msg not in {"'(' was never closed", "'[' was never closed", "'{' was never closed"}:
+        return None
+    lines = source.split("\n")
+    line = exc.lineno or 0
+    if not 1 <= line <= len(lines) or any(part.strip() for part in lines[line:]):
+        return None
+    opening = {"(": ")", "[": "]", "{": "}"}
+    stack = []
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    try:
+        for token in tokens:
+            if token.type == tokenize.COMMENT and token.start[0] == line:
+                return None
+            if token.type != tokenize.OP:
+                continue
+            if token.string in opening:
+                stack.append(token)
+            elif token.string in opening.values():
+                if not stack or opening[stack[-1].string] != token.string:
+                    return None
+                stack.pop()
+    except tokenize.TokenError:
+        pass
+    if len(stack) != 1 or stack[0].start != (line, (exc.offset or 1) - 1):
+        return None
+    before = lines[line - 1]
+    body = before.rstrip()
+    after = body + opening[stack[0].string] + before[len(body):]
+    lines[line - 1] = after
+    try:
+        compile("\n".join(lines), filename, "exec", dont_inherit=True)
+    except (SyntaxError, ValueError):
+        return None
+    return {"before": before, "after": after}
+
+
+def _unused_import_fix(line):
+    # Only standalone imports of a small set of standard-library modules.
+    # Do not touch project imports, aliases, comments, or multiple names.
+    import re
+    if re.fullmatch(r"import (?:os|math|re|json|sys)[ \t]*\r?", line):
+        return {"before": line, "after": None}
+    return None
+
+
 def lint(code, filename="main.py"):
     """pyflakes + the parser's own syntax error, with line and column."""
     import ast
@@ -275,6 +324,7 @@ def lint(code, filename="main.py"):
                 "message": exc.msg,
                 "code": "E999",
                 "severity": "error",
+                "fix": _unclosed_bracket_fix(code, filename, exc),
             }
         )
         return json.dumps(found)
@@ -283,6 +333,7 @@ def lint(code, filename="main.py"):
         from pyflakes import reporter as flakes_reporter
 
         source_lines = code.splitlines()
+        source_text_lines = code.split("\n")
 
         class Collector(flakes_reporter.Reporter):
             def __init__(self):
@@ -337,6 +388,7 @@ def lint(code, filename="main.py"):
                         "endCol": max(col + 1, end_col),
                         "message": text,
                         "code": code,
+                        "fix": _unused_import_fix(source_text_lines[message.lineno - 1]) if code == "F401" else None,
                         "severity": "warning"
                         if code in ("F401", "F841")
                         else "error",
