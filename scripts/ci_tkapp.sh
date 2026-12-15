@@ -13,9 +13,11 @@ echo "install exit $?"
 
 adb logcat -c
 adb shell am start -n $PKG/.TkActivity
-sleep 45
+sleep 6
+adb exec-out screencap -p > shots/tk_early.png
+sleep 14
 adb exec-out screencap -p > shots/tk_real.png
-sleep 5
+sleep 10
 adb exec-out screencap -p > shots/tk_real_2.png
 
 # what Tk and SDL said, in their own words

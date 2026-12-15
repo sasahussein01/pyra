@@ -23,6 +23,20 @@
 #define TAG "tkprobe"
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
+/*
+ * Tcl panics by writing to stderr, which on Android goes nowhere. Take the
+ * message and put it in logcat before dying, so the reason is visible.
+ */
+static void
+probe_panic(const char *format, va_list args)
+{
+    char buffer[1024];
+
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    LOG("TCL PANIC: %s", buffer);
+    abort();
+}
+
 static const char *probe_script =
     "wm title . {Tk on Android}\n"
     "frame .f -padx 24 -pady 24\n"
@@ -49,6 +63,7 @@ SDL_main(int argc, char *argv[])
     putenv("DISPLAY=:0.0");
 
     LOG("tkprobe starting");
+    Tcl_SetPanicProc(probe_panic);
     Tcl_FindExecutable("wish");
     interp = Tcl_CreateInterp();
     Tcl_SetVar(interp, "argv0", "wish", TCL_GLOBAL_ONLY);
