@@ -16,6 +16,24 @@ def evidence(name, value):
     print(message)
 
 
+def offset_candidates():
+    """Tk's coordinates are relative to its own surface, which Android places
+    below the status bar. Log the plausible offsets so the phone can tap a
+    widget at its real place on the screen."""
+    try:
+        res = jclass('android.content.res.Resources').getSystem()
+        metrics = res.getDisplayMetrics()
+        def dimen(name):
+            ident = res.getIdentifier(name, 'dimen', 'android')
+            return int(res.getDimensionPixelSize(ident)) if ident else 0
+        status = dimen('status_bar_height')
+        nav = dimen('navigation_bar_height')
+        diff = int(metrics.heightPixels) - int(root.winfo_screenheight())
+        evidence('Tk offset candidates', f'{status} {max(diff - nav, 0)} {diff} {nav}')
+    except Exception as exc:
+        evidence('Tk offset candidates', f'0 0 0 0 {exc!r}')
+
+
 for part in ('ttk', 'font', 'messagebox', 'filedialog', 'colorchooser', 'simpledialog', 'scrolledtext', 'commondialog'):
     imported = importlib.import_module('tkinter.' + part)
     evidence('Imported ' + part, imported.__file__)
@@ -23,6 +41,7 @@ for part in ('ttk', 'font', 'messagebox', 'filedialog', 'colorchooser', 'simpled
 root = tk.Tk()
 root.title('Tk compatibility')
 root.geometry(f'{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0')
+offset_candidates()
 notebook = ttk.Notebook(root)
 notebook.pack(fill='both', expand=True, padx=16, pady=8)
 controls, pictures, typography = (ttk.Frame(notebook, padding=12) for _ in range(3))
@@ -191,7 +210,7 @@ def native_dialog(stage, caption, call):
     root.after(500, lambda: evidence('Frame ready', stage))
     log_dialog_button(stage, caption)
     # Fallback only: the phone normally taps the real button first.
-    fallback = root.after(15000, lambda: touch_tk_button(caption))
+    fallback = root.after(25000, lambda: touch_tk_button(caption))
     try:
         run_check(stage, call)
     finally:
@@ -292,6 +311,6 @@ def intentional_callback():
 
 
 root.after(1200, sequence)
-root.after(70000, root.destroy)
+root.after(120000, root.destroy)
 root.mainloop()
 evidence('Clean mainloop exit', 'root.destroy returned')

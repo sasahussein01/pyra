@@ -14,13 +14,32 @@ stages = ('widgets', 'images-canvas', 'context-menu', 'fonts',
 tapped = []
 
 
+def dialog_closed(stage):
+    for _ in range(6):
+        log = adb('logcat', '-d', '-s', 'pyra-tk-parity:V').decode(errors='replace')
+        if ('Dialog closed: ' + stage) in log:
+            return True
+        time.sleep(.4)
+    return False
+
+
 def tap_dialog_button(log, stage):
+    offsets = re.findall(r'Tk offset candidates: (\d+) (\d+) (\d+)', log)
+    candidates = [int(v) for v in (offsets[-1] if offsets else ('0', '0', '0'))]
     found = re.findall(r'Dialog button geometry: ' + re.escape(stage) + r' (\d+) (\d+) (\d+) (\d+)', log)
     if found:
         x, y, w, h = map(int, found[-1])
-        adb('shell', 'input', 'tap', str(x + w // 2), str(y + h // 2))
-        tapped.append(f'{stage} Tk widget at {x + w // 2},{y + h // 2}')
-        time.sleep(1.2)
+        tried = []
+        for dy in candidates:
+            if dy in tried:
+                continue
+            tried.append(dy)
+            adb('shell', 'input', 'tap', str(x + w // 2), str(y + dy + h // 2))
+            time.sleep(1.2)
+            if dialog_closed(stage):
+                tapped.append(f'{stage} Tk widget at {x + w // 2},{y + dy + h // 2} (offset {dy})')
+                return
+        tapped.append(f'{stage} Tk widget tapped at offsets {tried}, still open')
         return
     # Android draws this dialog itself, so its buttons only exist in the
     # window dump. Tap the real button's own box, not a programmatic invoke.
