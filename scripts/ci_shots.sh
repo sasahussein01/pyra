@@ -131,6 +131,15 @@ if [ $? -ne 0 ]; then
   adb exec-out screencap -p > shots/31_workspace_probe_stopped.png
 fi
 
+# ---- quick fix, preview / apply / undo through actual UI controls
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file broken.py
+sleep 16
+python3 scripts/file_tree_probe.py quickfix > shots/quickfix_probe.txt 2>&1
+if [ $? -ne 0 ]; then
+  adb exec-out screencap -p > shots/39_quickfix_probe_stopped.png
+fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

@@ -2,6 +2,7 @@
 import pathlib
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -49,6 +50,22 @@ def expect(label):
 def shot(name):
     pathlib.Path('shots', f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
+
+if sys.argv[1:] == ['quickfix']:
+    adb('shell', 'input', 'tap', '78', '2123')
+    time.sleep(2)
+    tap('Preview fix for line 5')
+    expect('Preview fix for line 5')
+    expect('Before')
+    expect('After')
+    shot('36_quickfix_preview')
+    tap('Fix')
+    expect('Fix applied')
+    shot('37_quickfix_applied')
+    tap('Undo')
+    expect('Fix undone')
+    shot('38_quickfix_undone')
+    raise SystemExit
 
 tap('New folder')
 enter('Examples')
