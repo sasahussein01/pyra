@@ -37,12 +37,12 @@ object TclRender {
                     // Tk draws its own grey decoration frame; we draw the bar.
                     "catch {wm overrideredirect . 1}",
                     "catch {destroy .pyra_hdr}",
-                    "catch {frame .pyra_hdr -background \"#000000\" -height 56}",
+                    // The bar sizes to its contents, so the title is never clipped.
+                    "catch {frame .pyra_hdr -background \"#000000\"}",
                     "catch {pack .pyra_hdr -side top -fill x}",
-                    "catch {pack propagate .pyra_hdr 0}",
-                    "catch {button .pyra_hdr.back -text \"\u2190\" -background \"#000000\" -foreground \"#ffffff\" -activebackground \"#000000\" -activeforeground \"#ffffff\" -relief flat -borderwidth 0 -highlightthickness 0 -font {Helvetica 17} -command {::pyra_fire -1}}",
-                    "catch {pack .pyra_hdr.back -side left -padx 6}",
-                    "catch {label .pyra_hdr.t -text ${q(title)} -background \"#000000\" -foreground \"#ffffff\" -anchor w -font {Helvetica 15}}",
+                    "catch {button .pyra_hdr.back -text \"\u2190\" -background \"#000000\" -foreground \"#ffffff\" -activebackground \"#000000\" -activeforeground \"#ffffff\" -relief flat -borderwidth 0 -highlightthickness 0 -font {Helvetica 17} -pady 4 -command {::pyra_fire -1}}",
+                    "catch {pack .pyra_hdr.back -side left -padx 8}",
+                    "catch {label .pyra_hdr.t -text ${q(title)} -background \"#000000\" -foreground \"#ffffff\" -anchor w -font {Helvetica 15} -pady 8}}",
                     "catch {pack .pyra_hdr.t -side left -fill x -expand 1 -padx 4}",
                 )
             }
