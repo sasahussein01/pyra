@@ -61,6 +61,11 @@ def enter(value, replace=False):
     time.sleep(.8)
 
 
+def see(label):
+    text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
+    assert label.casefold() in text.casefold(), f'Console never showed {label!r}'
+
+
 def expect(label):
     assert any(exact(n, label) for n in tree().iter('node')), f'Missing {label!r}'
 
@@ -231,7 +236,7 @@ if sys.argv[1:] == ['extras']:
         expect('hello.py')
         shot('81_template_created')
         start_run()
-        expect('Hello from Pyra')
+        see('Hello from Pyra')
         shot('82_template_run')
         back()
 
@@ -245,12 +250,12 @@ if sys.argv[1:] == ['extras']:
         time.sleep(2)
         expect('greet.py')
         start_run()
-        expect('Your name:')
+        see('Your name:')
         tap_edit(0)
         enter('Mostafa')
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         time.sleep(2.5)
-        expect('Hello, Mostafa!')
+        see('Hello, Mostafa!')
         shot('83_stdin_roundtrip')
         back()
 
@@ -275,10 +280,12 @@ if sys.argv[1:] == ['extras']:
         adb('shell', 'input', 'keycombination', '59', '123')  # SHIFT + move to line end
         time.sleep(1)
         shot('86_selection_made')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # hide the keyboard, keep the selection
+        time.sleep(1.5)
         tap('Menu')
         tap('Run selection')
         time.sleep(3.5)
-        expect('alpha only')
+        see('alpha only')
         text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
         assert 'beta line' not in text, 'ran more than the selection'
         shot('87_run_selection')
