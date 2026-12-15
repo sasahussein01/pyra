@@ -197,9 +197,34 @@ TextSpan buildCodeSpan({
   required EditorPalette palette,
   required List<LintError> errors,
   required TextStyle base,
+  int caret = -1,
 }) {
   final tokens = tokenizePython(text, palette);
   final n = text.length;
+
+  const open = {'(': ')', '[': ']', '{': '}'};
+  final stack = <(String, int)>[];
+  final pairs = <int, int>{};
+  if (caret >= 0) {
+    for (final token in tokens) {
+      if (token.end - token.start != 1) continue;
+      final symbol = text[token.start];
+      if (open.containsKey(symbol)) {
+        stack.add((symbol, token.start));
+      } else if (open.containsValue(symbol)) {
+        if (stack.isEmpty || open[stack.last.$1] != symbol) {
+          stack.clear();
+        } else {
+          final other = stack.removeLast().$2;
+          pairs[other] = token.start;
+          pairs[token.start] = other;
+        }
+      }
+    }
+  }
+  final anchor = pairs.containsKey(caret) ? caret : caret - 1;
+  final otherBracket = pairs[anchor];
+  bool bracketAt(int position) => otherBracket != null && (position == anchor || position == otherBracket);
 
   // line start offsets, for turning line/col into character ranges
   final lineStarts = <int>[0];
@@ -239,18 +264,19 @@ TextSpan buildCodeSpan({
 
   // Walk tokens, filling the gaps with the plain text colour, and split any
   // run that crosses an error boundary.
-  final pieces = <(int, int, Color, int)>[];
+  final pieces = <(int, int, Color, int, bool)>[];
   var cursor = 0;
   void emit(int start, int end, Color color) {
     if (end <= start) return;
     var s = start;
     while (s < end) {
       final flagged = severityAt(s);
+      final bracket = bracketAt(s);
       var e = s + 1;
-      while (e < end && severityAt(e) == flagged) {
+      while (e < end && severityAt(e) == flagged && bracketAt(e) == bracket) {
         e++;
       }
-      pieces.add((s, e, color, flagged));
+      pieces.add((s, e, color, flagged, bracket));
       s = e;
     }
   }
@@ -268,6 +294,8 @@ TextSpan buildCodeSpan({
       text: text.substring(piece.$1, piece.$2),
       style: TextStyle(
         color: piece.$3,
+        backgroundColor: piece.$5 ? palette.text.withValues(alpha: 0.14) : null,
+        fontWeight: piece.$5 ? FontWeight.w700 : null,
         decoration: piece.$4 != 0 ? TextDecoration.underline : TextDecoration.none,
         decorationColor: switch (piece.$4) { 2 => const Color(0xFFFF4D5E), 1 => const Color(0xFFD2922C), _ => null },
         decorationStyle:
@@ -297,6 +325,7 @@ class CodeTextController extends TextEditingController {
       palette: palette,
       errors: errors,
       base: style ?? const TextStyle(),
+      caret: selection.isCollapsed ? selection.baseOffset : -1,
     );
   }
 }
@@ -310,6 +339,8 @@ class CodeEditor extends StatefulWidget {
     required this.palette,
     required this.fontSize,
     required this.showLineNumbers,
+    required this.document,
+    this.autoIndent = true,
     required this.errors,
     this.tabSize = 4,
     this.onCursorMoved,
@@ -319,6 +350,8 @@ class CodeEditor extends StatefulWidget {
   final EditorPalette palette;
   final double fontSize;
   final bool showLineNumbers;
+  final String document;
+  final bool autoIndent;
   final List<LintError> errors;
   final int tabSize;
   final ValueChanged<TextCursor>? onCursorMoved;
@@ -337,6 +370,7 @@ class CodeEditorState extends State<CodeEditor> {
   final ScrollController _textScroll = ScrollController();
   final ScrollController _gutterScroll = ScrollController();
   final FocusNode focusNode = FocusNode();
+  final UndoHistoryController undoHistory = UndoHistoryController();
 
   double get _lineHeight => widget.fontSize * 1.62;
   static const double _padV = 10;
@@ -365,6 +399,7 @@ class CodeEditorState extends State<CodeEditor> {
     _textScroll.dispose();
     _gutterScroll.dispose();
     focusNode.dispose();
+    undoHistory.dispose();
     super.dispose();
   }
 
@@ -541,6 +576,9 @@ class CodeEditorState extends State<CodeEditor> {
                               ),
                             ),
                             TextField(
+                              key: ValueKey(widget.document),
+                              undoController: undoHistory,
+                              inputFormatters: [_CodeInputFormatter(widget.tabSize, widget.autoIndent)],
                               controller: widget.controller,
                               focusNode: focusNode,
                               scrollController: _textScroll,
@@ -820,18 +858,109 @@ class SymbolBar extends StatelessWidget {
   }
 }
 
+class _CodeInputFormatter extends TextInputFormatter {
+  const _CodeInputFormatter(this.tabSize, this.autoIndent);
+  final int tabSize;
+  final bool autoIndent;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    if (!oldValue.selection.isValid || !newValue.selection.isCollapsed ||
+        (newValue.composing.isValid && !newValue.composing.isCollapsed)) return newValue;
+    final start = oldValue.selection.start;
+    final end = oldValue.selection.end;
+    if (start < 0 || end > oldValue.text.length || newValue.selection.end != start + 1 ||
+        newValue.text.length != oldValue.text.length - (end - start) + 1 ||
+        !newValue.text.startsWith(oldValue.text.substring(0, start)) ||
+        !newValue.text.endsWith(oldValue.text.substring(end))) return newValue;
+    final ch = newValue.text[start];
+    const pairs = {'(': ')', '[': ']', '{': '}'};
+    if (pairs.containsKey(ch)) {
+      final selected = oldValue.text.substring(start, end);
+      return TextEditingValue(
+        text: oldValue.text.replaceRange(start, end, '$ch$selected${pairs[ch]}'),
+        selection: selected.isEmpty ? TextSelection.collapsed(offset: start + 1)
+          : TextSelection(baseOffset: start + 1, extentOffset: start + 1 + selected.length),
+      );
+    }
+    if (pairs.containsValue(ch) && start == end && start < oldValue.text.length && oldValue.text[start] == ch) {
+      return oldValue.copyWith(selection: TextSelection.collapsed(offset: start + 1), composing: TextRange.empty);
+    }
+    if (ch == '\n' && autoIndent) {
+      final before = oldValue.text.substring(0, start);
+      final line = before.substring(before.lastIndexOf('\n') + 1);
+      var indent = RegExp(r'^[ \t]*').stringMatch(line) ?? '';
+      if (line.trimRight().endsWith(':')) indent += ' ' * tabSize;
+      return TextEditingValue(text: newValue.text.replaceRange(start + 1, start + 1, indent),
+        selection: TextSelection.collapsed(offset: start + 1 + indent.length));
+    }
+    return newValue;
+  }
+}
+
+class CompletionBar extends StatelessWidget {
+  const CompletionBar({super.key, required this.controller, required this.modules});
+  final CodeTextController controller;
+  final Iterable<String> modules;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: controller,
+    builder: (context, value, _) {
+      if (MediaQuery.viewInsetsOf(context).bottom <= 0 || !value.selection.isValid ||
+          !value.selection.isCollapsed) return const SizedBox.shrink();
+      final before = value.text.substring(0, value.selection.end);
+      final line = before.substring(before.lastIndexOf('\n') + 1);
+      final prefix = RegExp(r'[A-Za-z_][A-Za-z_0-9]*$').stringMatch(line);
+      if (prefix == null || prefix.length < 2 || line.trimLeft().startsWith('#')) return const SizedBox.shrink();
+      final imports = RegExp(r'^\s*(?:from|import)\s+[^#]*$').hasMatch(line) && !line.contains(' import ');
+      final palette = controller.palette;
+      final excluded = tokenizePython(value.text, palette)
+          .where((token) => token.color == palette.comment || token.color == palette.string).toList();
+      final prefixStart = value.selection.end - prefix.length;
+      if (excluded.any((token) => token.start <= prefixStart && prefixStart < token.end)) {
+        return const SizedBox.shrink();
+      }
+      final pool = imports ? modules.toSet() : <String>{..._builtins, ..._keywords};
+      if (!imports) {
+        for (final match in RegExp(r'\b[A-Za-z_][A-Za-z_0-9]*\b').allMatches(value.text)) {
+          if (match.start != prefixStart && !excluded.any((token) => token.start <= match.start && match.start < token.end)) {
+            pool.add(match.group(0)!);
+          }
+        }
+      }
+      final matches = pool.where((name) => name != prefix && name.startsWith(prefix)).toList()..sort();
+      if (matches.isEmpty) return const SizedBox.shrink();
+      return SizedBox(height: 38, child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [for (final name in matches.take(8)) Padding(padding: const EdgeInsets.only(right: 5),
+          child: ActionChip(label: Text(name, style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11)), onPressed: () {
+            final end = value.selection.end;
+            final start = end - prefix.length;
+            final tail = RegExp(r'^[A-Za-z_0-9]*').stringMatch(value.text.substring(end))!.length;
+            controller.value = TextEditingValue(text: value.text.replaceRange(start, end + tail, name),
+              selection: TextSelection.collapsed(offset: start + name.length));
+          }))],
+      ));
+    },
+  );
+}
+
 /// Keyboard shortcuts that matter in a code editor.
 class EditorShortcuts extends StatelessWidget {
   const EditorShortcuts({
     super.key,
     required this.controller,
     required this.tabSize,
+    this.autoIndent = true,
     required this.child,
   });
 
   final CodeTextController controller;
   final int tabSize;
   final Widget child;
+  final bool autoIndent;
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
@@ -868,7 +997,7 @@ class EditorShortcuts extends StatelessWidget {
       }
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.enter) {
+    if (event.logicalKey == LogicalKeyboardKey.enter && autoIndent) {
       // keep the indentation, and add a level after a colon
       final value = controller.value;
       final offset = value.selection.baseOffset;

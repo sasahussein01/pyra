@@ -13,3 +13,11 @@ Chaquopy, so `print`, `numpy`, `pandas`, `matplotlib`, `tkinter` checks and
 
 Build: `flutter build apk --release --target-platform android-arm64`.
 CI builds the arm64 APK and publishes it to the `apk-latest` release.
+
+## License
+
+Pyra's original source code is available under the [MIT License](LICENSE),
+Copyright (c) 2026 Desha (Mostafa Desha). Bundled components, their notices,
+and trademarks retain their own terms. Pyra is not affiliated with the Python
+Software Foundation. The unmodified Python logo in About identifies the
+bundled Python runtime; it is not Pyra's icon.

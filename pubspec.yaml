@@ -22,6 +22,8 @@ flutter:
   assets:
     - assets/pypi_top.json.gz
     - assets/samples/
+    - assets/brand/
+    - LICENSE
   fonts:
     - family: Inter
       fonts:

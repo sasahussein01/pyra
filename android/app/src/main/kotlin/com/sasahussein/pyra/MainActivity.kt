@@ -240,6 +240,21 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
             "importScript", "exportScript" -> chooseDocument(call, result)
+            "appInfo" -> {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                @Suppress("DEPRECATION")
+                val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                result.success(mapOf("version" to info.versionName, "build" to versionCode.toString()))
+            }
+            "openDeshaTelegram" -> {
+                val telegram = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("tg://resolve?domain=Mostafa_Desha1"))
+                try {
+                    startActivity(telegram)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Mostafa_Desha1")))
+                }
+                result.success(true)
+            }
             "browseFiles" -> result.success(browseScripts(call.argument<String>("folder") ?: ""))
             "createFolder" -> {
                 val target = scriptPath(call.argument<String>("name") ?: "")

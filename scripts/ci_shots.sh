@@ -140,6 +140,18 @@ if [ $? -ne 0 ]; then
   adb exec-out screencap -p > shots/39_quickfix_probe_stopped.png
 fi
 
+# ---- identity and keyboard tools, independently of the storage-picker sequence
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen about
+sleep 14
+python3 scripts/file_tree_probe.py about > shots/about_probe.txt 2>&1
+adb shell am force-stop $PKG
+printf 'def custom_greet():\n    return "hello"\n\n\n' | adb shell run-as $PKG sh -c '"cat > files/scripts/editor_keys_demo.py"'
+adb shell am start -n $PKG/.MainActivity --es file editor_keys_demo.py
+sleep 17
+python3 scripts/file_tree_probe.py keyboard > shots/keyboard_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/53_keyboard_probe_stopped.png; fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

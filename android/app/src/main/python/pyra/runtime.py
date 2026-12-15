@@ -102,6 +102,7 @@ def describe():
         "platform": sys.platform,
         "executable": sys.executable,
         "stdlib": os.path.dirname(os.__file__),
+        "stdlibModules": sorted(sys.stdlib_module_names),
         "packages": [p["name"] for p in _installed()],
     }
     return json.dumps(info)

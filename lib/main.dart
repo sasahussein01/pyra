@@ -211,9 +211,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: EditorShortcuts(
                         controller: app.controller,
                         tabSize: app.settings.tabSize,
+                        autoIndent: app.settings.autoIndent,
                         child: CodeEditor(
                           key: _editorKey,
                           controller: app.controller,
+                          document: app.fileName,
+                          autoIndent: app.settings.autoIndent,
                           palette: palette,
                           fontSize: app.settings.fontSize,
                           tabSize: app.settings.tabSize,
@@ -226,6 +229,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              CompletionBar(controller: app.controller,
+                modules: (app.python['stdlibModules'] as List? ?? const []).whereType<String>()),
               _StatusStrip(cursor: _cursor),
               _ErrorBadge(
                 count: app.errorCount,
@@ -248,8 +253,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         _toast(context, 'Formatted with autopep8');
                       },
                       onFind: () => _showFind(context, app),
-                      onUndo: () => _undoRedo(app, undo: true),
-                      onRedo: () => _undoRedo(app, undo: false),
+                      onUndo: () => _editorKey.currentState?.undoHistory.undo(),
+                      onRedo: () => _editorKey.currentState?.undoHistory.redo(),
                     ),
                     SizedBox(height: 6),
                   ],
@@ -270,22 +275,6 @@ class _HomeScreenState extends State<HomeScreen> {
         child: RunFab(onPressed: () => _run(context, app)),
       ),
     );
-  }
-
-  void _undoRedo(AppState app, {required bool undo}) {
-    final value = app.controller.value;
-    // Flutter keeps the platform undo stack for TextField; without a handle
-    // here, fall back to the last recorded snapshot.
-    final history = _UndoHistory.instance;
-    history.push(value.text);
-    final restored = undo ? history.undo(value.text) : history.redo(value.text);
-    if (restored != null) {
-      app.controller.value = TextEditingValue(
-        text: restored,
-        selection: TextSelection.collapsed(offset: restored.length),
-      );
-    }
-    HapticFeedback.selectionClick();
   }
 
   Future<void> _run(BuildContext context, AppState app) async {
@@ -333,33 +322,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
 /// "1 problem", "2 problems" - the app should never say "1 problems".
 String _plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
-
-class _UndoHistory {
-  _UndoHistory._();
-  static final _UndoHistory instance = _UndoHistory._();
-  final List<String> _past = [];
-  final List<String> _future = [];
-
-  void push(String text) {
-    if (_past.isEmpty || _past.last != text) _past.add(text);
-    if (_past.length > 60) _past.removeAt(0);
-    _future.clear();
-  }
-
-  String? undo(String current) {
-    if (_past.length < 2) return null;
-    _past.removeLast();
-    _future.add(current);
-    return _past.last;
-  }
-
-  String? redo(String current) {
-    if (_future.isEmpty) return null;
-    final next = _future.removeLast();
-    _past.add(next);
-    return next;
-  }
-}
 
 class _Header extends StatelessWidget {
   const _Header({required this.onMenu, required this.onRun, required this.onErrors});

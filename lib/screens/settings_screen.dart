@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -406,12 +407,43 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
+  Map<dynamic, dynamic>? _appInfo;
+  static const _platform = MethodChannel('pyra/python');
+
+  Future<void> _loadAppInfo() async {
+    try {
+      final info = await _platform.invokeMethod<Map>('appInfo');
+      if (mounted) setState(() => _appInfo = info);
+    } on PlatformException {
+      // Runtime and legal credits are still available if metadata cannot load.
+    }
+  }
+
+  Future<void> _showLicense() async {
+    final text = await rootBundle.loadString('LICENSE');
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (context) => AlertDialog(
+      title: const Text('MIT License'),
+      content: SingleChildScrollView(child: SelectableText(text)),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+    ));
+  }
+
+  Future<void> _telegram() async {
+    try {
+      await _platform.invokeMethod<bool>('openDeshaTelegram');
+    } on PlatformException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Telegram on this device.')));
+    }
+  }
+
   Map<String, dynamic>? _result;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
+    _loadAppInfo();
     if (widget.autoRun) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _run());
     }
@@ -470,38 +502,32 @@ class _AboutScreenState extends State<AboutScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Pyra',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.8,
-                              color: c.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'A Python IDE that runs CPython on your phone. Real '
-                            'interpreter, real linter, real formatter, real pip.',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 13,
-                              height: 1.5,
-                              color: c.inkSoft,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Python ${app.python['version'] ?? '…'} · '
-                            '${app.python['platform'] ?? ''} · '
-                            '${(app.python['packages'] as List?)?.length ?? 0} packages',
-                            style: TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 11.5,
-                              color: c.inkFaint,
-                            ),
-                          ),
+                          Row(children: [
+                            Image.asset('assets/brand/pyra-icon.png', width: 52, height: 52, excludeFromSemantics: true),
+                            const SizedBox(width: 14),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('Pyra', style: TextStyle(fontFamily: 'Inter', fontSize: 25, fontWeight: FontWeight.w800, color: c.ink)),
+                              if (_appInfo != null)
+                                Text('Version ${_appInfo!['version']} · Build ${_appInfo!['build']}', style: TextStyle(color: c.inkSoft)),
+                              if (const String.fromEnvironment('PYRA_BUILD') != '')
+                                Text('Revision ${const String.fromEnvironment('PYRA_BUILD')}', style: TextStyle(fontFamily: 'JetBrainsMono', fontSize: 11, color: c.inkSoft)),
+                            ])),
+                          ]),
+                          const SizedBox(height: 16),
+                          Text('© 2026 Desha', style: TextStyle(fontWeight: FontWeight.w600, color: c.ink)),
+                          ListTile(contentPadding: EdgeInsets.zero, title: const Text('MIT License'), trailing: const Icon(Icons.chevron_right_rounded), onTap: _showLicense),
+                          ListTile(contentPadding: EdgeInsets.zero, title: const Text('@Mostafa_Desha1'), subtitle: const Text('Telegram'), trailing: const Icon(Icons.open_in_new_rounded), onTap: _telegram),
+                          Divider(color: c.line),
+                          const SizedBox(height: 8),
+                          Text('Runs CPython 3.12 on Android', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
+                          if (app.python['version'] != null)
+                            Text('Interpreter ${app.python['version']}', style: TextStyle(color: c.inkSoft)),
+                          const SizedBox(height: 10),
+                          DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              child: Image.asset('assets/brand/python-logo-master-v3-TM.png', width: 95, semanticLabel: 'Python runtime logo'))),
+                          const SizedBox(height: 6),
+                          Text('Python and its logo are marks of the Python Software Foundation. Pyra is an independent app.', style: TextStyle(fontSize: 11, color: c.inkSoft)),
                         ],
                       ),
                     ),

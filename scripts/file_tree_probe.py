@@ -68,6 +68,46 @@ def shot(name):
     pathlib.Path('shots', f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
+if sys.argv[1:] == ['about']:
+    expect('© 2026 Desha')
+    expect('@Mostafa_Desha1')
+    shot('44_about_pyra')
+    tap('MIT License')
+    shot('45_about_license')
+    raise SystemExit
+
+if sys.argv[1:] == ['keyboard']:
+    # Start with the empty line below the unique local function declaration.
+    adb('shell', 'input', 'tap', '181', '407')
+    time.sleep(2)
+    enter('custom_gr')
+    shot('46_completion_local')
+    tap('custom_greet')
+    adb('shell', 'input', 'text', '(')
+    time.sleep(1)
+    shot('47_pair_match')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
+    enter('import%sjs')
+    shot('48_completion_stdlib')
+    tap('json')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_ENTER')
+    enter('if%sTrue:')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+    enter('pass')
+    time.sleep(1.3)
+    assert '\n    pass' in read_workspace('editor_keys_demo.py')
+    shot('49_indent')
+    adb('shell', 'input', 'keycombination', '113', '54')
+    time.sleep(1.3)
+    shot('50_undo_typing')
+    adb('shell', 'input', 'keycombination', '113', '59', '54')
+    time.sleep(1.3)
+    shot('51_redo_typing')
+    adb('shell', 'input', 'swipe', '203', '346', '203', '346', '850')
+    time.sleep(2)
+    shot('52_selection_menu')
+    raise SystemExit
+
 if sys.argv[1:] == ['quickfix']:
     adb('shell', 'input', 'tap', '78', '2123')
     time.sleep(2)
