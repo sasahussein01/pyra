@@ -109,6 +109,10 @@ class AppState extends ChangeNotifier {
   bool booted = false;
   bool linting = false;
   List<LintError> errors = const [];
+
+  /// Why the last lint produced nothing, if it failed. A silent catch here is
+  /// how "the errors never appear" stays invisible.
+  String? lintFailure;
   List<ScriptFile> files = const [];
   Map<String, dynamic> python = {};
 
@@ -116,6 +120,14 @@ class AppState extends ChangeNotifier {
   Timer? _saveTimer;
 
   int get errorCount => errors.where((e) => e.isError).length;
+
+  /// The problem the badge names: the first error, else the first warning.
+  LintError? get firstError {
+    for (final e in errors) {
+      if (e.isError) return e;
+    }
+    return errors.isEmpty ? null : errors.first;
+  }
   int get warningCount => errors.where((e) => !e.isError).length;
 
   Future<void> boot() async {
@@ -131,8 +143,11 @@ class AppState extends ChangeNotifier {
 
     try {
       files = await Pyra.files();
+      final asked = await Pyra.initialFile();
       if (files.isNotEmpty) {
-        final name = files.first.name;
+        final name = asked.isNotEmpty && files.any((f) => f.name == asked)
+            ? asked
+            : files.first.name;
         final text = await Pyra.readFile(name);
         if (text.isNotEmpty) {
           fileName = name;
@@ -178,8 +193,10 @@ class AppState extends ChangeNotifier {
         try {
           final found = await Pyra.lint(controller.text, fileName);
           errors = found;
-        } catch (_) {
+          lintFailure = null;
+        } catch (e) {
           errors = const [];
+          lintFailure = '$e';
         }
         linting = false;
         notifyListeners();

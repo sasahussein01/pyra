@@ -236,6 +236,9 @@ class Pyra {
   static Future<String> mcpCodeArg() async =>
       (await _method.invokeMethod<String>('mcpCode')) ?? '';
 
+  static Future<String> initialFile() async =>
+      (await _method.invokeMethod<String>('initialFile')) ?? '';
+
   static Future<String> demoArg() async =>
       (await _method.invokeMethod<String>('demoArg')) ?? '';
 

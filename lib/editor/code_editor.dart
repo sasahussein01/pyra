@@ -210,11 +210,19 @@ TextSpan buildCodeSpan({
   final ranges = <List<int>>[];
   for (final e in errors) {
     if (e.line - 1 >= lineStarts.length) continue;
-    final start = lineStarts[e.line - 1] + e.col;
-    var end = lineStarts[e.line - 1] + (e.endCol > e.col ? e.endCol : e.col + 1);
-    if (start >= n) continue;
-    if (end <= start) end = start + 1;
-    if (end > n) end = n;
+    final lineStart = lineStarts[e.line - 1];
+    // Python points a syntax error at the column after the last character, and
+    // sometimes past the line entirely; keep the underline on that line.
+    final lineEnd = e.line < lineStarts.length
+        ? lineStarts[e.line] - 1
+        : n;
+    var start = (lineStart + e.col).clamp(lineStart, lineEnd).toInt();
+    var end = (lineStart + (e.endCol > e.col ? e.endCol : e.col + 1))
+        .clamp(lineStart, lineEnd)
+        .toInt();
+    if (start >= lineEnd && lineEnd > lineStart) start = lineEnd - 1;
+    if (end <= start) end = (start + 1).clamp(start, lineEnd).toInt();
+    if (start >= n || end <= start) continue;
     ranges.add([start, end]);
   }
   ranges.sort((a, b) => a[0].compareTo(b[0]));

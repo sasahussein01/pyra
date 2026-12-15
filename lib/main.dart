@@ -186,6 +186,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               _StatusStrip(cursor: _cursor, onErrors: () => _showProblems(context, app)),
+              _ErrorBadge(
+                count: app.errorCount,
+                first: app.firstError,
+                failure: app.lintFailure,
+                onTap: () => _showProblems(context, app),
+              ),
               GlassPanel(
                 radius: Radii.lg,
                 blur: 20,
@@ -534,6 +540,82 @@ class _StatusStrip extends StatelessWidget {
               style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.inkSoft),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Errors as a circle above the button bar: the count inside, the line and the
+/// reason beside it, so a broken script says what is wrong without a tap.
+class _ErrorBadge extends StatelessWidget {
+  const _ErrorBadge({
+    required this.count,
+    required this.first,
+    required this.failure,
+    required this.onTap,
+  });
+
+  final int count;
+  final LintError? first;
+  final String? failure;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    const red = Color(0xFFFF4D5E);
+    final bad = count > 0;
+    final line = first?.line;
+    final reason = failure != null
+        ? 'linter failed: $failure'
+        : (first == null
+            ? 'no errors'
+            : 'Line $line · ${first!.message}');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: bad ? red : c.line,
+                  width: bad ? 1.6 : 1.2,
+                ),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: bad ? red : c.inkFaint,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                reason,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11.5,
+                  color: bad || failure != null ? red : c.inkSoft,
+                ),
+              ),
+            ),
+            if (bad || failure != null)
+              Icon(Icons.chevron_right_rounded, size: 18, color: c.inkFaint),
+          ],
+        ),
       ),
     );
   }

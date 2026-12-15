@@ -39,6 +39,27 @@ post({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
       "params": {"name": "run_code",
                  "arguments": {"code": "total = 6*7\nprint('answer', total)\n",
                                "name": "mcp_demo.py"}}})
+BROKEN = """def greet(name):
+    message = "Hello " + name
+    print(message)
+
+greet("Mostafa"
+"""
+
+FIXED = """def greet(name):
+    message = "Hello " + name
+    print(message)
+
+greet("Mostafa")
+"""
+
+post({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+      "params": {"name": "file_write",
+                 "arguments": {"name": "broken.py", "content": BROKEN}}})
+post({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+      "params": {"name": "file_write",
+                 "arguments": {"name": "fixed.py", "content": FIXED}}})
+
 TK_DEMO = """import tkinter as tk
 
 root = tk.Tk()

@@ -87,6 +87,17 @@ adb exec-out screencap -p > shots/14_tk_real_renderer.png
 adb logcat -d -s pyra-tk:V pyra:V AndroidRuntime:E > shots/tk_renderer_logcat.txt
 grep -aE "pyra-tk|Tk_Init|tcl error" shots/tk_renderer_logcat.txt | tail -20
 
+# ---- the editor's error badge: a real syntax error, then the same script fixed
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file broken.py
+sleep 30
+adb exec-out screencap -p > shots/15_editor_error.png
+
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file fixed.py
+sleep 30
+adb exec-out screencap -p > shots/16_editor_clean.png
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest
