@@ -148,7 +148,8 @@ class MainActivity : FlutterActivity() {
                 "configure",
                 filesDir.absolutePath,
                 cacheDir.absolutePath,
-                "3.12"
+                "3.12",
+                applicationInfo.nativeLibraryDir
             )
             runtime = mod
             return mod

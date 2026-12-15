@@ -125,5 +125,6 @@ adb shell am start -n $PKG/.MainActivity --es screen selftest
 sleep 55
 adb exec-out screencap -p > shots/09_selftest.png
 
+adb logcat -d -s pyra-native-tk:V > shots/native_tk_abi_logcat.txt
 adb logcat -d > shots/logcat.txt
 exit 0

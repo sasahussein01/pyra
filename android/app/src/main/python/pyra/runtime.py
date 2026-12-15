@@ -20,6 +20,7 @@ import traceback
 _FILES = None
 _CACHE = None
 _PYLIB = None
+_NATIVE_LIBS = None
 _REPL_GLOBALS = None
 _THREADS = {}
 _STOP = {}
@@ -66,8 +67,9 @@ class _Sink(io.TextIOBase):
 # setup
 
 
-def configure(files_dir, cache_dir, py_version=""):
-    global _FILES, _CACHE, _PYLIB
+def configure(files_dir, cache_dir, py_version="", native_libs=None):
+    global _FILES, _CACHE, _PYLIB, _NATIVE_LIBS
+    _NATIVE_LIBS = native_libs
     _FILES = files_dir
     _CACHE = cache_dir
     _PYLIB = os.path.join(files_dir, "pylib")
@@ -645,6 +647,31 @@ def _human(size):
 # self test: the evidence CI reads back off the device
 
 
+def _load_native_tkinter():
+    """Load the platform extension with its canonical CPython module name."""
+    import importlib.machinery
+    import importlib.util
+
+    existing = sys.modules.get("_tkinter")
+    if existing is not None:
+        return existing
+    pathname = os.path.join(_NATIVE_LIBS, "libpyra_tkinter.so")
+    loader = importlib.machinery.ExtensionFileLoader("_tkinter", pathname)
+    spec = importlib.util.spec_from_file_location("_tkinter", pathname, loader=loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    sys.modules["_tkinter"] = module
+    return module
+
+
+def _native_tk_abi_probe():
+    module = _load_native_tkinter()
+    detail = f"{module.__spec__.origin}; Tcl {module.TCL_VERSION}, Tk {module.TK_VERSION}"
+    from java import jclass
+    jclass("android.util.Log").i("pyra-native-tk", detail)
+    return detail
+
+
 def selftest():
     results = {"python": sys.version.split()[0], "checks": []}
 
@@ -680,6 +707,8 @@ def selftest():
     check("black", lambda: __import__("black").__version__)
     check("isort", lambda: __import__("isort").__version__)
     check("tkinter", lambda: __import__("tkinter").TkVersion)
+    if _NATIVE_LIBS and os.path.isfile(os.path.join(_NATIVE_LIBS, "libpyra_tkinter.so")):
+        check("Native _tkinter ABI", _native_tk_abi_probe)
     check("ssl", lambda: __import__("ssl").OPENSSL_VERSION)
     check(
         "https",
