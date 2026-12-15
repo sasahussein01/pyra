@@ -50,7 +50,6 @@ class _PyraAppState extends State<PyraApp> {
       _consoleCode = text.isEmpty ? _state.controller.text : text;
     }
     if (mcpCode.isNotEmpty) McpService.instance.configure(mcpCode);
-    final sheet = await Pyra.sheetArg();
     final nav = _nav.currentState;
     if (screen.isEmpty || nav == null) return;
     await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -74,12 +73,6 @@ class _PyraAppState extends State<PyraApp> {
     };
     if (route != null) nav.push(route);
 
-    // The badge opens this sheet; a capture needs to see it without a tap that
-    // might land somewhere else on another screen size.
-    if (sheet == '1') {
-      await Future<void>.delayed(const Duration(seconds: 7));
-      if (mounted) _showProblems(context, _state);
-    }
   }
 
   @override
@@ -121,6 +114,18 @@ class _HomeScreenState extends State<HomeScreen> {
   final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
   final GlobalKey<CodeEditorState> _editorKey = GlobalKey<CodeEditorState>();
   TextCursor _cursor = const TextCursor(1, 1);
+
+  @override
+  void initState() {
+    super.initState();
+    // A capture asks for the problems sheet by name: a tap is one screen size
+    // away from missing, and the sheet is what the badge opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await Pyra.sheetArg() != '1') return;
+      await Future<void>.delayed(const Duration(seconds: 8));
+      if (mounted) _showProblems(context, AppScope.of(context));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
