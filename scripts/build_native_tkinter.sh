@@ -15,13 +15,19 @@ aw=$(ls -d /tmp/androwish-src/androwish* | head -1)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 libs="$root/android/app/src/main/jniLibs/$abi"
-target="https://repo.maven.apache.org/maven2/com/chaquo/python/target/$version-0/target-$version-0-$abi.zip"
+path="com/chaquo/python/target/$version-0/target-$version-0-$abi.zip"
 source="https://raw.githubusercontent.com/python/cpython/v$version/Modules"
-curl -fSL --retry 3 "$target" -o "$work/target.zip"
+# Maven Central rate-limits shared runners; try each mirror before giving up.
+for host in repo.maven.apache.org repo1.maven.org maven-central.storage-download.googleapis.com/maven2; do
+  if curl -fSL --retry 5 --retry-all-errors --retry-delay 4 --connect-timeout 20 \
+      "https://$host/$path" -o "$work/target.zip"; then break; fi
+  echo "target download failed from $host" >&2
+done
+test -s "$work/target.zip" || { echo "could not download the Python target for $abi" >&2; exit 3; }
 unzip -q "$work/target.zip" -d "$work/target"
 mkdir -p "$work/clinic"
 for file in _tkinter.c tkinter.h clinic/_tkinter.c.h; do
-  curl -fSL --retry 3 "$source/$file" -o "$work/$file"
+  curl -fSL --retry 5 --retry-all-errors --retry-delay 3 "$source/$file" -o "$work/$file"
 done
 "$toolchain/${triple}24-clang" -shared -fPIC -O2 -Wl,--no-undefined \
   -Wl,-soname,libpyra_tkinter.so \
@@ -35,5 +41,5 @@ done
 # Ship the complete version-matched tkinter package, separate from the fallback.
 stdlib="$root/android/app/src/main/assets/native-tkinter"
 mkdir -p "$stdlib"
-curl -fSL --retry 3 "https://www.python.org/ftp/python/$version/Python-$version.tgz" -o "$work/python.tgz"
+curl -fSL --retry 5 --retry-all-errors --retry-delay 3 "https://www.python.org/ftp/python/$version/Python-$version.tgz" -o "$work/python.tgz"
 tar -xzf "$work/python.tgz" -C "$stdlib" --strip-components=3 "Python-$version/Lib/tkinter"
