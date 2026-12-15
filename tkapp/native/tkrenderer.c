@@ -80,7 +80,7 @@ dequeue(void)
 
 /* ---- talking back to Kotlin --------------------------------------------- */
 
-static void
+static int
 fire(ClientData cd, Tcl_Interp *ip, int argc, const char *const *argv)
 {
     int id = 0;
@@ -95,12 +95,12 @@ fire(ClientData cd, Tcl_Interp *ip, int argc, const char *const *argv)
     int attached = 0;
     if (jvm == NULL) {
 	Tcl_SetResult(ip, "no jvm", TCL_STATIC);
-	return;
+	return TCL_ERROR;
     }
     if ((*jvm)->GetEnv(jvm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
 	if ((*jvm)->AttachCurrentThread(jvm, &env, NULL) != JNI_OK) {
 	    Tcl_SetResult(ip, "no env", TCL_STATIC);
-	    return;
+	    return TCL_ERROR;
 	}
 	attached = 1;
     }
@@ -119,6 +119,7 @@ fire(ClientData cd, Tcl_Interp *ip, int argc, const char *const *argv)
 	(*jvm)->DetachCurrentThread(jvm);
     }
     Tcl_ResetResult(ip);
+    return TCL_OK;
 }
 
 /* ---- draining the queue from Tk's event loop ---------------------------- */

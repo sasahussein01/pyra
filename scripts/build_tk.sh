@@ -34,8 +34,15 @@ echo "tree: $AW"
 
 # Tk reads its script library from a compiled-in path; make that path the app's
 # own files directory, where TkActivity unpacks the assets.
-sed -i "s#-DTK_LIBRARY=\"[^\"]*\"#-DTK_LIBRARY=\"/data/data/$APPID/files/tk8.6\"#" \
-  "$AW/jni/sdl2tk/tk-config.mk"
+python3 - "$AW/jni/sdl2tk/tk-config.mk" "$APPID" <<'PYEOF'
+import re, sys
+path, appid = sys.argv[1], sys.argv[2]
+text = open(path).read()
+value = r'-DTK_LIBRARY="\"/data/data/%s/files/tk8.6\""' % appid
+text = re.sub(r'-DTK_LIBRARY=\S+', value, text, count=1)
+open(path, "w").write(text)
+print([l for l in text.splitlines() if "TK_LIBRARY" in l])
+PYEOF
 grep -n "TK_LIBRARY" "$AW/jni/sdl2tk/tk-config.mk"
 
 mkdir -p "$AW/jni/tkrenderer"
