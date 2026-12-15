@@ -16,12 +16,47 @@ tapped = []
 
 def tap_dialog_button(log, stage):
     found = re.findall(r'Dialog button geometry: ' + re.escape(stage) + r' (\d+) (\d+) (\d+) (\d+)', log)
-    if not found:
+    if found:
+        x, y, w, h = map(int, found[-1])
+        adb('shell', 'input', 'tap', str(x + w // 2), str(y + h // 2))
+        tapped.append(f'{stage} Tk widget at {x + w // 2},{y + h // 2}')
+        time.sleep(1.2)
         return
-    x, y, w, h = map(int, found[-1])
-    adb('shell', 'input', 'tap', str(x + w // 2), str(y + h // 2))
-    tapped.append(f'{stage} at {x + w // 2},{y + h // 2}')
-    time.sleep(1.2)
+    # Android draws this dialog itself, so its buttons only exist in the
+    # window dump. Tap the real button's own box, not a programmatic invoke.
+    for _ in range(3):
+        try:
+            adb('shell', 'uiautomator', 'dump', '/sdcard/pyra_dialog.xml')
+            xml = adb('exec-out', 'cat', '/sdcard/pyra_dialog.xml').decode(errors='replace')
+        except subprocess.SubprocessError:
+            continue
+        for label, cx, cy, box in android_buttons(xml):
+            adb('shell', 'input', 'tap', str(cx), str(cy))
+            tapped.append(f'{stage} android {label!r} at {cx},{cy} box {box}')
+            time.sleep(1.2)
+            return
+        time.sleep(0.6)
+
+
+BUTTON_TEXTS = ('ok', 'cancel', 'open', 'save', 'select', 'done', 'yes', 'no', 'apply', 'create')
+
+
+def android_buttons(xml):
+    buttons = []
+    for node in re.findall(r'<node[^>]*>', xml):
+        text = re.search(r'text="([^"]*)"', node)
+        bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        cls = re.search(r'class="([^"]*)"', node)
+        if not (text and bounds):
+            continue
+        label = text.group(1).strip()
+        if label.lower() not in BUTTON_TEXTS:
+            continue
+        if cls and 'Button' not in cls.group(1):
+            continue
+        x1, y1, x2, y2 = map(int, bounds.groups())
+        buttons.append((label, (x1 + x2) // 2, (y1 + y2) // 2, bounds.group(0)[9:-1]))
+    return buttons
 pending = set(stages)
 end = time.monotonic() + 62
 while pending and time.monotonic() < end:

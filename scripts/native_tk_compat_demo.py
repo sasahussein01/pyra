@@ -2,6 +2,7 @@
 import base64
 import importlib
 import os
+import time
 import tkinter as tk
 from tkinter import colorchooser, filedialog, font, messagebox, simpledialog, ttk
 from java import jclass
@@ -124,8 +125,19 @@ def walk(path):
         yield from walk(child)
 
 
+def is_widget(path):
+    """True for a real widget; a Tcl command that only looks like one is not."""
+    try:
+        root.tk.call('winfo', 'class', path)
+        return True
+    except tk.TclError:
+        return False
+
+
 def find_widget(caption):
     for path in walk('.'):
+        if not is_widget(path):
+            continue
         try:
             if root.tk.call('winfo', 'ismapped', path) != 1:
                 continue
@@ -140,17 +152,28 @@ def log_dialog_button(stage, caption):
     """Report the button's screen box so the phone can tap it for real."""
     def attempt(rounds=0):
         path = find_widget(caption)
+        box = None
         if path:
-            box = [int(root.tk.call(path, 'winfo', edge)) for edge in ('rootx', 'rooty', 'width', 'height')]
+            try:
+                box = [int(root.tk.call('winfo', edge, path))
+                       for edge in ('rootx', 'rooty', 'width', 'height')]
+            except tk.TclError:
+                box = None
+        if box and box[2] > 0 and box[3] > 0:
             evidence('Dialog button geometry', f'{stage} ' + ' '.join(str(v) for v in box))
         elif rounds < 10:
             root.after(400, lambda: attempt(rounds + 1))
+        else:
+            # The dialog is drawn by Android itself, so there is no Tk widget
+            # to measure: the phone reads the button box from the window dump.
+            evidence('Dialog button geometry', f'{stage} android-drawn')
     root.after(900, attempt)
 
 
 def touch_tk_button(caption, attempt=0):
     path = find_widget(caption)
     if path:
+        evidence('Dialog fallback invoke', caption)
         root.tk.call(path, 'invoke')
         return
     if attempt < 6:
@@ -168,8 +191,15 @@ def native_dialog(stage, caption, call):
     root.after(500, lambda: evidence('Frame ready', stage))
     log_dialog_button(stage, caption)
     # Fallback only: the phone normally taps the real button first.
-    root.after(9000, lambda: touch_tk_button(caption))
-    run_check(stage, call)
+    fallback = root.after(15000, lambda: touch_tk_button(caption))
+    try:
+        run_check(stage, call)
+    finally:
+        try:
+            root.after_cancel(fallback)
+        except Exception:
+            pass
+        evidence('Dialog closed', stage)
 
 
 def clipboard():
@@ -178,11 +208,36 @@ def clipboard():
     clip = jclass('android.content.ClipData')
     root.clipboard_clear()
     root.clipboard_append('Tk to Android')
-    root.update()
-    android_value = str(mgr.getPrimaryClip().getItemAt(0).getText())
+    android_value = ''
+    for _ in range(40):
+        root.update()
+        current = mgr.getPrimaryClip()
+        if current is not None and current.getItemCount() > 0:
+            android_value = str(current.getItemAt(0).getText())
+        if android_value == 'Tk to Android':
+            break
+        time.sleep(0.1)
     mgr.setPrimaryClip(clip.newPlainText('test', 'Android to Tk'))
-    root.update()
-    tk_value = root.clipboard_get()
+    tk_value = ''
+    released = False
+    for attempt in range(60):
+        root.update()
+        try:
+            tk_value = str(root.clipboard_get())
+        except tk.TclError:
+            tk_value = ''
+        if tk_value == 'Android to Tk':
+            break
+        # Tk keeps serving its own clipboard until it stops owning it, which
+        # on a desktop happens when another client takes the selection.
+        if attempt == 30 and not released:
+            released = True
+            try:
+                root.selection_clear()
+            except tk.TclError:
+                pass
+        time.sleep(0.1)
+    evidence('Clipboard read-back', f'{tk_value!r} after ownership release: {released}')
     assert android_value == 'Tk to Android' and tk_value == 'Android to Tk', (android_value, tk_value)
     return (android_value, tk_value)
 

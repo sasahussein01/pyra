@@ -701,12 +701,20 @@ def _native_tk_env(files):
 
 
 def _install_density_defaults(tk):
-    """Stock ttk sizes are pixel numbers chosen for a 96 dpi screen.
+    """Two stock sizes do not follow a phone's density on their own.
 
-    The one that visibly breaks on a phone is the Treeview row height: a row
-    stays 20 px while a line at this density needs more, so every row clips.
-    Raise the default to a line's height at the current density. A script that
-    sets rowheight itself runs later and keeps its own value.
+    Tk's scaling is set from the display it starts on. This renderer reports a
+    fixed 422 ppi whatever the phone is set to, so every point size and every
+    widget that measures a font stays at 420 dpi sizes on a 560 dpi screen.
+    Tk computes scaling from the display's dpi, so do the same from Android's
+    density, once, before the script runs.
+
+    The Treeview row height is the one ttk default that is a fixed pixel number
+    rather than a font measurement: a row stays 20 px while a line at this
+    density needs more, so every row clips. Raise it to a line's height.
+
+    A script that sets scaling or rowheight itself runs later and keeps its own
+    value.
     """
     from java import jclass
     try:
@@ -714,6 +722,32 @@ def _install_density_defaults(tk):
         from tkinter import ttk
     except Exception:
         return
+
+    def android_dpi():
+        metrics = jclass("android.content.res.Resources").getSystem().getDisplayMetrics()
+        for name in ("densityDpi", "xdpi", "ydpi"):
+            try:
+                value = float(getattr(metrics, name) or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value > 0:
+                return value
+        return 0.0
+
+    def apply_scaling(root):
+        try:
+            dpi = android_dpi()
+            if dpi <= 0:
+                return
+            want = round(dpi / 72.0, 4)
+            have = float(root.tk.call("tk", "scaling"))
+            if abs(have - want) > 0.01:
+                root.tk.call("tk", "scaling", want)
+                jclass("android.util.Log").i(
+                    "pyra-native-tk",
+                    "Tk scaling %.4f for %d dpi (was %.4f)" % (want, dpi, have))
+        except BaseException:
+            pass
 
     def apply(root=None):
         try:
@@ -735,6 +769,7 @@ def _install_density_defaults(tk):
 
     def init(self, *args, **kwargs):
         original_init(self, *args, **kwargs)
+        apply_scaling(self)
         apply(self)
 
     tk.Tk.__init__ = init

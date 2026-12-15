@@ -28,13 +28,21 @@ for size in (9, 13, 17):
 from tkinter import ttk  # noqa: E402  (after the root exists)
 
 style = ttk.Style()
+evidence('Style theme', style.theme_use())
 for option in ('rowheight',):
     evidence('Style Treeview ' + option, style.lookup('Treeview', option))
 for option in ('width', 'arrowsize'):
-    evidence('Style Scrollbar ' + option, style.lookup('TScrollbar', option))
-evidence('Style Checkbutton indicatorsize', style.lookup('TCheckbutton', 'indicatorsize'))
+    evidence('Style Vertical.TScrollbar ' + option, style.lookup('Vertical.TScrollbar', option))
+evidence('Style TCheckbutton indicatorsize', style.lookup('TCheckbutton', 'indicatorsize'))
+for element in ('Checkbutton.indicator', 'Vertical.TScrollbar.thumb', 'Treeview.Cell'):
+    try:
+        evidence('Element options ' + element, ' '.join(style.element_options(element)))
+    except tk.TclError as e:
+        evidence('Element options ' + element, 'unavailable: ' + str(e))
 for name, widget in [('Canvas', tk.Canvas(root)), ('Entry', tk.Entry(root)),
                      ('ttkButton', ttk.Button(root, text='x')),
+                     ('ttkCheckbutton', ttk.Checkbutton(root, text='x')),
+                     ('ttkCombobox', ttk.Combobox(root)),
                      ('Treeview', ttk.Treeview(root)), ('Scrollbar', ttk.Scrollbar(root)),
                      ('Listbox', tk.Listbox(root)), ('Text', tk.Text(root))]:
     evidence('Requested ' + name, f'{widget.winfo_reqwidth()}x{widget.winfo_reqheight()}')
