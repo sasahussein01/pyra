@@ -299,31 +299,30 @@ if sys.argv[1:] == ['extras']:
         adb('shell', 'input', 'keycombination', '59', '123')  # SHIFT + move to line end
         time.sleep(1)
         shot('86_selection_made')
-        # Drop focus so the keyboard goes away: a drawer row under the keyboard
-        # is off screen and a tap aimed at it lands on the keyboard instead.
-        adb('shell', 'input', 'tap', '360', '250')
-        time.sleep(1.5)
-        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        time.sleep(1.5)
+        # Tapping outside the editor would collapse the selection, and BACK does
+        # not close the keyboard here, so scroll the drawer row up above the
+        # keyboard instead and keep the selection alive.
         tap('Menu')
         pathlib.Path('shots', 'drawer_rows.txt').write_text('\n'.join(
             f"{(n.get('text') or '')!r} {(n.get('content-desc') or '')!r} {n.get('bounds')}"
             for n in tree().iter('node')))
         # The drawer scrolls; a tap on an off-screen row lands on whatever is
         # under the finger instead.
-        screen = adb('shell', 'wm', 'size').decode()
-        height = int(re.findall(r'(\d+)x(\d+)', screen)[-1][1])
-        for _ in range(4):
+        # The keyboard covers the bottom of the screen, so a row below it cannot
+        # be tapped. Scroll the drawer until the row sits above the keyboard.
+        tapped_row = False
+        for _ in range(6):
             rows = [n for n in tree().iter('node') if exact(n, 'Run selection')]
             if rows:
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', rows[-1].get('bounds', '')))
-                if y1 >= 0 and y2 <= height:
+                if (y1 + y2) // 2 < 1400:
                     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    tapped_row = True
                     break
-            adb('shell', 'input', 'swipe', '360', '1800', '360', '1300', '300')
+            adb('shell', 'input', 'swipe', '360', '1350', '360', '950', '300')
             time.sleep(1)
-        else:
-            raise AssertionError('Run selection never came on screen')
+        if not tapped_row:
+            raise AssertionError('Run selection never came above the keyboard')
         time.sleep(1)
         shot('86b_after_run_selection_tap')
         time.sleep(2.5)
