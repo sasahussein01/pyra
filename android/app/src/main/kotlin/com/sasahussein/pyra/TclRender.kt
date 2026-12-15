@@ -67,7 +67,9 @@ object TclRender {
         val parentId = o.optInt("parent", 0)
         val parent = if (parentId == 0) "." else "\$::pyra($parentId)"
         val parentExists = if (parentId == 0) "1" else "[info exists ::pyra(" + parentId + ")]"
-        val parts = StringBuilder("set ::pyra($id) [$command $parent")
+        // Tk wants the full path of the new widget, not just its parent
+        val path = "$parent.l$id"
+        val parts = StringBuilder("set ::pyra($id) [$command $path")
         opts.optString("text", "").let { if (it.isNotEmpty()) parts.append(" -text ${q(it)}") }
         if (opts.has("width")) parts.append(" -width ${opts.optInt("width")}")
         if (opts.has("height")) parts.append(" -height ${opts.optInt("height")}")
