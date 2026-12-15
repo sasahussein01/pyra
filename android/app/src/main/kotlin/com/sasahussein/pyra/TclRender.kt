@@ -142,7 +142,7 @@ object TclRender {
             else -> return null
         }
         if (size <= 0) return null
-        return "Helvetica ${size * 2}${if (bold) " bold" else ""}"
+        return "Helvetica $size${if (bold) " bold" else ""}"
     }
 
     /** Canvas items: the layer re-sends the whole list, so clear and redraw. */
