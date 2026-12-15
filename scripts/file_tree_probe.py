@@ -302,8 +302,22 @@ if sys.argv[1:] == ['extras']:
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # hide the keyboard, keep the selection
         time.sleep(1.5)
         tap('Menu')
-        tap('Run selection')
-        time.sleep(3.5)
+        # The drawer scrolls; a tap on an off-screen row lands on whatever is
+        # under the finger instead.
+        for _ in range(4):
+            rows = [n for n in tree().iter('node') if exact(n, 'Run selection')]
+            if rows:
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', rows[-1].get('bounds', '')))
+                if y1 >= 0 and y2 <= 1598:
+                    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    break
+            adb('shell', 'input', 'swipe', '360', '1300', '360', '900', '300')
+            time.sleep(1)
+        else:
+            raise AssertionError('Run selection never came on screen')
+        time.sleep(1)
+        shot('86b_after_run_selection_tap')
+        time.sleep(2.5)
         # The console has a Copy all control; the editor does not. Without it
         # the source text itself would satisfy the check below.
         expect('Copy all')
