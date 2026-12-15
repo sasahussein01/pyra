@@ -190,6 +190,134 @@ if sys.argv[1:] == ['keyboard']:
         raise SystemExit('; '.join(failures))
     raise SystemExit
 
+if sys.argv[1:] == ['extras']:
+    failures = []
+
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as exc:
+            failures.append(f'{name}: {exc!r}')
+            print(f'FAILED {name}: {exc!r}', flush=True)
+            shot('extras_' + name)
+        else:
+            print(f'ok {name}', flush=True)
+
+    def back():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        time.sleep(2)
+
+    def start_run():
+        tap('Run')
+        time.sleep(3.5)
+
+    def open_file(name):
+        tap('Menu')
+        tap('Scripts')
+        tap(name)
+        time.sleep(2)
+
+    def templates():
+        tap('Menu')
+        tap('Scripts')
+        tap('New from template')
+        expect('Start from a template')
+        shot('80_templates_sheet')
+        tap('Hello world')
+        time.sleep(1.2)
+        tap('Save')
+        time.sleep(2)
+        assert 'print("Hello from Pyra")' in read_workspace('hello.py')
+        expect('hello.py')
+        shot('81_template_created')
+        start_run()
+        expect('Hello from Pyra')
+        shot('82_template_run')
+        back()
+
+    def stdin_roundtrip():
+        tap('Menu')
+        tap('Scripts')
+        tap('New from template')
+        tap('Input and print')
+        time.sleep(1.2)
+        tap('Save')
+        time.sleep(2)
+        expect('greet.py')
+        start_run()
+        expect('Your name:')
+        tap_edit(0)
+        enter('Mostafa')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+        time.sleep(2.5)
+        expect('Hello, Mostafa!')
+        shot('83_stdin_roundtrip')
+        back()
+
+    def stop_running():
+        open_file('busy.py')
+        start_run()
+        expect('running')
+        shot('84_stop_before')
+        tap('running')
+        time.sleep(3)
+        assert not any(exact(n, 'running') for n in tree().iter('node')), 'run still marked running'
+        shot('85_stop_after')
+        back()
+
+    def run_selection():
+        open_file('select_demo.py')
+        editors = [n for n in tree().iter('node') if n.get('class') == 'android.widget.EditText']
+        assert editors, 'editor field missing'
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', editors[0].get('bounds', '')))
+        adb('shell', 'input', 'tap', str(x1 + 30), str(y1 + 26))
+        time.sleep(1)
+        adb('shell', 'input', 'keycombination', '59', '123')  # SHIFT + move to line end
+        time.sleep(1)
+        shot('86_selection_made')
+        tap('Menu')
+        tap('Run selection')
+        time.sleep(3.5)
+        expect('alpha only')
+        text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
+        assert 'beta line' not in text, 'ran more than the selection'
+        shot('87_run_selection')
+        back()
+
+    def settings_persist():
+        tap('Menu')
+        tap('Settings')
+        expect('Font size')
+        sliders = [n for n in tree().iter('node') if n.get('class') == 'android.widget.SeekBar']
+        assert sliders, 'no font size slider'
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', sliders[0].get('bounds', '')))
+        adb('shell', 'input', 'tap', str(x2 - 24), str((y1 + y2) // 2))
+        time.sleep(2)
+        values = [n.get('text') for n in tree().iter('node') if (n.get('text') or '').strip().isdigit()]
+        assert values, 'no numeric font size label'
+        chosen = values[0]
+        saved = adb('shell', 'run-as', 'com.sasahussein.pyra', 'cat', 'files/settings.json').decode()
+        assert '"fontSize":' + chosen in saved.replace(' ', ''), (chosen, saved[:240])
+        shot('88_settings_changed')
+        adb('shell', 'am', 'force-stop', 'com.sasahussein.pyra')
+        time.sleep(1.5)
+        adb('shell', 'am', 'start', '-n', 'com.sasahussein.pyra/.MainActivity')
+        time.sleep(13)
+        tap('Menu')
+        tap('Settings')
+        expect('Font size')
+        after = [n.get('text') for n in tree().iter('node') if (n.get('text') or '').strip().isdigit()]
+        assert chosen in after, (chosen, after)
+        shot('89_settings_persisted')
+
+    for name, fn in [('templates', templates), ('stdin_roundtrip', stdin_roundtrip),
+                     ('stop_running', stop_running), ('run_selection', run_selection),
+                     ('settings_persist', settings_persist)]:
+        step(name, fn)
+    if failures:
+        raise SystemExit('; '.join(failures))
+    raise SystemExit
+
 if sys.argv[1:] == ['quickfix']:
     adb('shell', 'input', 'tap', '78', '2123')
     time.sleep(2)

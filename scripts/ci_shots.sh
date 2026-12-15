@@ -160,6 +160,15 @@ sleep 14
 python3 scripts/file_tree_probe.py imports > shots/import_probe.txt 2>&1
 if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/59_import_probe_stopped.png; fi
 
+# ---- templates, stdin, Stop, Run selection and settings across a restart
+adb shell am force-stop $PKG
+printf 'while True:\n    pass\n' | adb shell run-as $PKG sh -c '"cat > files/scripts/busy.py"'
+printf 'print("alpha only")\nprint("beta line")\n' | adb shell run-as $PKG sh -c '"cat > files/scripts/select_demo.py"'
+adb shell am start -n $PKG/.MainActivity --es screen files
+sleep 15
+python3 scripts/file_tree_probe.py extras > shots/extras_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/90_extras_probe_stopped.png; fi
+
 # ---- on-device self test
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es screen selftest

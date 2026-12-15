@@ -951,6 +951,19 @@ class _AppDrawer extends StatelessWidget {
                   const SnackBar(content: Text('Formatted'), duration: Duration(seconds: 2)),
                 );
               }),
+              item(Icons.playlist_play_rounded, 'Run selection', () {
+                final selection = app.controller.selection;
+                if (!selection.isValid || selection.isCollapsed) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Select some code first'), duration: Duration(seconds: 2)));
+                  return;
+                }
+                final code = selection.textInside(app.controller.text);
+                if (code.trim().isEmpty) return;
+                Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => RunScreen(code: code, fileName: '${app.fileName} (selection)'),
+                ));
+              }),
               item(Icons.search_rounded, 'Find and replace', onFind),
               item(Icons.rule_rounded, 'Problems', () {
                 showModalBottomSheet(
