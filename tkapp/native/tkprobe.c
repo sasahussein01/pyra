@@ -42,9 +42,12 @@ probe_panic(const char *format, ...)
 
 static const char *probe_script =
     "wm title . {Tk on Android}\n"
+    /* the SDL surface is the whole screen; give the toplevel a size that fits */
+    "wm geometry . 340x260+8+8\n"
+    "tk scaling 1.0\n"
     "frame .f -padx 24 -pady 24\n"
     "pack .f -fill both -expand 1\n"
-    "label .f.l -text {real Tk, drawn by Tk} -font {Helvetica 22}\n"
+    "label .f.l -text {real Tk, drawn by Tk} -font {Helvetica 16}\n"
     "pack .f.l -pady 8\n"
     "label .f.v -text \"tcl [info patchlevel] / tk [package provide Tk]\"\n"
     "pack .f.v -pady 4\n"
