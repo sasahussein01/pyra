@@ -31,7 +31,7 @@ object TclRender {
                     "wm geometry \$::pyra($id) \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
                 }
                 listOf(
-                    "if {![winfo exists .w$id]} {toplevel .w$id}",
+                    "catch {toplevel .w$id}",
                     "set ::pyra($id) .w$id",
                     "wm title \$::pyra($id) ${q(opts.optString("title", "Pyra"))}",
                     place,
@@ -66,6 +66,7 @@ object TclRender {
         }
         val parentId = o.optInt("parent", 0)
         val parent = if (parentId == 0) "." else "\$::pyra($parentId)"
+        val parentExists = if (parentId == 0) "1" else "\[info exists ::pyra($parentId)\]"
         val parts = StringBuilder("set ::pyra($id) [$command $parent")
         opts.optString("text", "").let { if (it.isNotEmpty()) parts.append(" -text ${q(it)}") }
         if (opts.has("width")) parts.append(" -width ${opts.optInt("width")}")
@@ -79,7 +80,7 @@ object TclRender {
         }
         if (kind == "Button") parts.append(" -command {::pyra_fire $id}")
         parts.append("]")
-        return "if {[winfo exists $parent]} {" + parts.toString() + "}"
+        return "if {$parentExists} {" + parts.toString() + "}"
     }
 
     private fun geometry(id: Int, o: JSONObject, opts: JSONObject): List<String> {
