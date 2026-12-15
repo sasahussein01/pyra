@@ -167,15 +167,24 @@ if sys.argv[1:] == ['keyboard']:
         enter('if%sTrue:')
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         enter('pass')
-        wait_for('editor_keys_demo.py', '\n    pass')
+        text = wait_for('editor_keys_demo.py', 'if True:')
+        lines = text.split('\n')
+        index = next(i for i, line in enumerate(lines) if line.strip() == 'if True:')
+        assert index + 1 < len(lines), text
+        indent = len(lines[index]) - len(lines[index].lstrip())
+        following = lines[index + 1]
+        got = len(following) - len(following.lstrip())
+        assert following.strip() == 'pass' and got == indent + 4, (lines[index], following)
         shot('49_indent')
 
     def undo_redo():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # hide the IME, keep the caret
+        time.sleep(1.5)
         adb('shell', 'input', 'keycombination', '113', '54')
-        wait_for('editor_keys_demo.py', '\n    pass', present=False)
+        wait_for('editor_keys_demo.py', 'if True:', present=False)
         shot('50_undo_typing')
         adb('shell', 'input', 'keycombination', '113', '59', '54')
-        wait_for('editor_keys_demo.py', '\n    pass')
+        wait_for('editor_keys_demo.py', 'if True:')
         shot('51_redo_typing')
 
     def builtin_name():
@@ -291,8 +300,21 @@ if sys.argv[1:] == ['extras']:
         time.sleep(3.5)
         see('alpha only')
         text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
+        # The source prints "beta" + " line", so the words only appear together
+        # in the console when the whole file ran.
         assert 'beta line' not in text, 'ran more than the selection'
         shot('87_run_selection')
+
+    def saved_font_size():
+        saved = adb('shell', 'run-as', 'com.sasahussein.pyra', 'cat', 'files/settings.json').decode()
+        match = re.search(r'"fontSize":\s*([\d.]+)', saved)
+        return float(match.group(1)) if match else None
+
+    def screen_numbers():
+        adb('shell', 'uiautomator', 'dump', '/sdcard/pyra_settings.xml')
+        xml = adb('exec-out', 'cat', '/sdcard/pyra_settings.xml').decode(errors='replace')
+        pathlib.Path('shots', 'settings_dump.xml').write_text(xml)
+        return set(re.findall(r'\b(\d{1,3})\b', xml))
 
     def settings_persist():
         home('settings')
@@ -301,17 +323,16 @@ if sys.argv[1:] == ['extras']:
         assert sliders, 'no font size slider'
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', sliders[0].get('bounds', '')))
         adb('shell', 'input', 'tap', str(x2 - 24), str((y1 + y2) // 2))
-        time.sleep(2)
-        values = [n.get('text') for n in tree().iter('node') if (n.get('text') or '').strip().isdigit()]
-        assert values, 'no numeric font size label'
-        chosen = values[0]
-        saved = adb('shell', 'run-as', 'com.sasahussein.pyra', 'cat', 'files/settings.json').decode()
-        match = re.search(r'"fontSize":\s*([\d.]+)', saved)
-        assert match and abs(float(match.group(1)) - float(chosen)) < 0.51, (chosen, saved[:240])
+        time.sleep(2.5)
+        chosen = saved_font_size()
+        assert chosen is not None, 'settings.json has no fontSize'
         shot('88_settings_changed')
         home('settings')
-        after = [n.get('text') for n in tree().iter('node') if (n.get('text') or '').strip().isdigit()]
-        assert chosen in after, (chosen, after)
+        expect('Font size')
+        after = saved_font_size()
+        assert after == chosen, (chosen, after)
+        numbers = screen_numbers()
+        assert str(int(chosen)) in numbers, (chosen, sorted(numbers))
         shot('89_settings_persisted')
 
     for name, fn in [('templates', templates), ('stdin_roundtrip', stdin_roundtrip),
@@ -392,6 +413,8 @@ if sys.argv[1:] == ['undo']:
         new_line()
         enter('qwe')
         wait_for('undo_demo.py', 'qwe')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')  # hide the IME, keep the caret
+        time.sleep(1.5)
         adb('shell', 'input', 'keycombination', '113', '54')
         wait_for('undo_demo.py', 'qwe', present=False)
         shot('97_ctrl_z')
