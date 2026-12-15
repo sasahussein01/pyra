@@ -37,6 +37,10 @@ public class TkActivity extends SDLActivity {
             unpack("tk8.6", tk);
             Os.setenv("TCL_LIBRARY", tcl.getAbsolutePath(), true);
             Os.setenv("TK_LIBRARY", tk.getAbsolutePath(), true);
+            // Tk's font setup expands "~", which needs HOME; Android does not
+            // set it for apps.
+            Os.setenv("HOME", files.getAbsolutePath(), true);
+            Os.setenv("TMPDIR", files.getAbsolutePath(), true);
             Log.i(TAG, "libraries at " + tcl.getAbsolutePath() + " and " + tk.getAbsolutePath());
         } catch (Exception e) {
             Log.e(TAG, "unpacking the Tcl and Tk libraries failed", e);
