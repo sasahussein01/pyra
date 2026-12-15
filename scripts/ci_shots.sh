@@ -183,5 +183,70 @@ adb shell am start -n $PKG/.MainActivity --es screen selftest
 sleep 55
 adb exec-out screencap -p > shots/09_selftest.png
 
+# Run a normal saved script via the editor's visible Run action.
+adb shell am force-stop $PKG
+adb shell run-as $PKG mkdir -p files/scripts
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_editor_demo.py"' < scripts/native_tk_editor_demo.py
+adb shell am start -n $PKG/.MainActivity --es file native_editor_demo.py --es tkrenderer 1
+sleep 18
+adb exec-out screencap -p > shots/41_native_editor_source.png
+adb shell input tap 988 203
+sleep 16
+adb exec-out screencap -p > shots/42_native_editor_run.png
+adb shell input tap 58 171
+sleep 5
+adb exec-out screencap -p > shots/60_native_back_to_console.png
+
+# Force only the native loader refusal in debug; a normal Tk script must still
+# run via its compatibility renderer through the editor's same Run button.
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file tk_demo.py --es tkrenderer 1 --es nativefail 1
+sleep 17
+adb shell input tap 988 203
+sleep 15
+adb exec-out screencap -p > shots/43_native_fallback.png
+
+# Highest-priority Android Tk compatibility check: keyboard taps into Tk Entry.
+adb shell am force-stop $PKG
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_tk_entry_demo.py"' < scripts/native_tk_entry_demo.py
+adb shell am start -n $PKG/.MainActivity --es file native_tk_entry_demo.py --es tkrenderer 1
+sleep 15
+adb shell input tap 988 203
+sleep 10
+python3 scripts/native_entry_ime_probe.py > shots/native_ime_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/64_native_ime_probe_stopped.png; fi
+adb logcat -d -s pyra-tk-parity:V > shots/native_parity_logcat.txt
+
+# Native toolkit checklist, separate from (and after) the real soft-keyboard gate.
+adb shell am force-stop $PKG
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_tk_compat_demo.py"' < scripts/native_tk_compat_demo.py
+adb shell am start -n $PKG/.MainActivity --es file native_tk_compat_demo.py --es tkrenderer 1
+sleep 14
+adb shell input tap 988 203
+python3 scripts/native_tk_compat_capture.py > shots/native_compat_probe.txt 2>&1
+if [ $? -ne 0 ]; then adb exec-out screencap -p > shots/75_native_compat_stopped.png; fi
+
+# Item 8: the same toolkit measured at two screen densities.
+adb shell wm density reset
+adb shell am force-stop $PKG
+adb shell run-as $PKG sh -c '"cat > files/scripts/native_tk_density_demo.py"' < scripts/native_tk_density_demo.py
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity --es file native_tk_density_demo.py --es tkrenderer 1
+sleep 12
+python3 scripts/native_density_probe.py 76_native_density_default shots/native_density_default_logcat.txt > shots/native_density_default_probe.txt 2>&1
+adb shell wm density 560
+adb shell am force-stop $PKG
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity --es file native_tk_density_demo.py --es tkrenderer 1
+sleep 14
+python3 scripts/native_density_probe.py 77_native_density_560 shots/native_density_560_logcat.txt > shots/native_density_560_probe.txt 2>&1
+adb shell wm density reset
+
+# Separate debug-only activity with native CPython/Tk. No shim drawing.
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es screen nativeprobe
+sleep 28
+adb exec-out screencap -p > shots/40_native_tk_window.png
+adb logcat -d -s pyra-native-tk:V pyra-tk:V AndroidRuntime:E > shots/native_tk_abi_logcat.txt
 adb logcat -d > shots/logcat.txt
 exit 0

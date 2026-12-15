@@ -31,6 +31,7 @@ if [ ! -d /tmp/androwish-src ]; then
 fi
 AW="$(ls -d /tmp/androwish-src/androwish* | head -1)"
 echo "tree: $AW"
+python3 "$ROOT/scripts/black_tk_frame.py" "$AW/jni/sdl2tk/sdl/SdlTkDecframe.c"
 
 # Tk reads its script library from a compiled-in path; make that path the app's
 # own files directory, where TkActivity unpacks the assets.

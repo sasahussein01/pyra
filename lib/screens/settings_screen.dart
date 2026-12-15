@@ -241,8 +241,12 @@ class SettingsScreen extends StatelessWidget {
                           (v) => app.updateSettings((x) => x.lintOnType = v)),
                       _switch(context, 'Format on save', s.formatOnSave,
                           (v) => app.updateSettings((x) => x.formatOnSave = v)),
-                      _switch(context, 'Real Tk window', app.tkRenderer,
-                          (v) => app.setTkRenderer(v)),
+                      _switch(context, 'Real Tk windows', app.tkRenderer,
+                          (v) => app.setTkRenderer(v),
+                          hint: 'On. Turn it off only if a Tk script will not start; '
+                              'the app then draws tkinter itself.'),
+                      FutureBuilder<String>(future: Pyra.tkRendererState(), builder: (_, snapshot) =>
+                        _info(context, 'Tk renderer', app.tkRenderer ? (snapshot.data ?? 'Checking') : 'App')),
                     ]),
                     _section(context, 'RUNTIME'),
                     _card(context, [
@@ -335,14 +339,28 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Widget _switch(BuildContext context, String label, bool value, ValueChanged<bool> onChanged) {
+  Widget _switch(BuildContext context, String label, bool value, ValueChanged<bool> onChanged,
+      {String? hint}) {
     final c = AppColors.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: c.ink)),
-          const Spacer(),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: c.ink)),
+                if (hint != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(hint,
+                        style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: c.inkSoft)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
           Switch(
             value: value,
             onChanged: onChanged,

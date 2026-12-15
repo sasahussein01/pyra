@@ -2,6 +2,7 @@ package com.sasahussein.pyra
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import android.os.Handler
@@ -34,6 +35,17 @@ object PyraBridge {
     @Volatile
     var sink: EventChannel.EventSink? = null
 
+    /**
+     * Where the Tk surface sits on the screen, in pixels. Tk reports widget
+     * positions relative to its own surface, so anything tapping a Tk widget
+     * from outside (a capture, an automated test) needs this to aim.
+     */
+    @Volatile
+    var tkSurfaceTop: Int = 0
+
+    @Volatile
+    var tkSurfaceLeft: Int = 0
+
     private val inputs = ConcurrentHashMap<String, ArrayBlockingQueue<String>>()
 
     private fun send(map: Map<String, Any?>) {
@@ -64,7 +76,7 @@ object PyraBridge {
      */
     @JvmStatic
     fun tkEmit(json: String) {
-        if (TkHost.wanted) {
+        if (TkHost.wanted && TkActivity.renderer != "App fallback") {
             TkHost.push(json)
             if (!TkHost.active) {
                 context?.let { TkHost.start(it) }
@@ -117,7 +129,7 @@ class MainActivity : FlutterActivity() {
                 "which" -> result.success(
                     when {
                         TkHost.active -> "Tk"
-                        TkHost.wanted -> "starting"
+                        TkHost.wanted -> TkActivity.renderer
                         else -> "App"
                     }
                 )
@@ -156,7 +168,8 @@ class MainActivity : FlutterActivity() {
                 "configure",
                 filesDir.absolutePath,
                 cacheDir.absolutePath,
-                "3.12"
+                "3.12",
+                applicationInfo.nativeLibraryDir
             )
             runtime = mod
             return mod
@@ -287,6 +300,14 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
             // Lets CI open a screen deterministically instead of tapping.
+            "nativeProbe" -> {
+                if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                    intent?.getStringExtra("screen") == "nativeprobe") {
+                    val next = Intent(this, TkActivity::class.java).putExtra("nativeProbe", true)
+                    startActivity(next)
+                }
+                result.success(true)
+            }
             "initialScreen" -> result.success(intent?.getStringExtra("screen") ?: "")
             "initialFile" -> result.success(intent?.getStringExtra("file") ?: "")
             "sheetArg" -> result.success(intent?.getStringExtra("sheet") ?: "")
@@ -324,7 +345,25 @@ class MainActivity : FlutterActivity() {
                             val code = call.argument<String>("code") ?: ""
                             val name = call.argument<String>("name") ?: "main.py"
                             val runId = call.argument<String>("runId") ?: ""
-                            module().callAttr("run", runId, code, name).toString()
+                            val runtime = module()
+                            val wantsTk = TkHost.wanted && runtime.callAttr("needs_native_window", code, name).toBoolean()
+                            if (wantsTk && preflightNativeTk(runtime)) {
+                                check(TkActivity.pendingRun == null) { "A tkinter run is already starting" }
+                                TkActivity.pendingRun = TkActivity.Companion.NativeRun(runId, code, name)
+                                runOnUiThread {
+                                    try {
+                                        startActivity(Intent(this, TkActivity::class.java).putExtra("nativeRun", true))
+                                    } catch (e: Exception) {
+                                        TkActivity.pendingRun = null
+                                        TkActivity.renderer = "App fallback"
+                                        python.execute { runtime.callAttr("run", runId, code, name) }
+                                    }
+                                }
+                                "{\"started\":true}"
+                            } else {
+                                TkActivity.renderer = if (wantsTk) "App fallback" else "App"
+                                runtime.callAttr("run", runId, code, name).toString()
+                            }
                         }
                         "moduleExports" -> module().callAttr("module_exports", call.argument<String>("name") ?: "").toString()
                         "lint" -> module().callAttr(
@@ -407,6 +446,21 @@ class MainActivity : FlutterActivity() {
             .filter { it.isFile && it.canonicalPath == it.absolutePath && it.extension == "py" }
             .sortedBy { it.path.lowercase() }.map { scriptInfo(it, root) }.toList()
     }
+
+    private fun preflightNativeTk(runtime: PyObject): Boolean {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            intent?.getStringExtra("nativefail") == "1") {
+            android.util.Log.i("pyra-native-tk", "Test loader refusal, using App fallback")
+            return false
+        }
+        return try {
+            runtime.callAttr("native_extension_available").toBoolean()
+        } catch (e: Exception) {
+            android.util.Log.w("pyra-native-tk", "Native extension unavailable, using fallback", e)
+            false
+        }
+    }
+
 
     private fun readScript(name: String): String {
         val f = scriptPath(name)

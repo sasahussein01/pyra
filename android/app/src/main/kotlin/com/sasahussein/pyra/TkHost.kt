@@ -21,9 +21,9 @@ object TkHost {
     var active: Boolean = false
         private set
 
-    /** The user asked for the Tk renderer in settings. */
+    /** Real Tk draws tkinter windows. On unless the user turns it off. */
     @Volatile
-    var wanted: Boolean = false
+    var wanted: Boolean = true
 
     /** The live Tk activity, so the back arrow can close it. */
     @Volatile

@@ -20,6 +20,7 @@ import traceback
 _FILES = None
 _CACHE = None
 _PYLIB = None
+_NATIVE_LIBS = None
 _REPL_GLOBALS = None
 _THREADS = {}
 _STOP = {}
@@ -66,8 +67,9 @@ class _Sink(io.TextIOBase):
 # setup
 
 
-def configure(files_dir, cache_dir, py_version=""):
-    global _FILES, _CACHE, _PYLIB
+def configure(files_dir, cache_dir, py_version="", native_libs=None):
+    global _FILES, _CACHE, _PYLIB, _NATIVE_LIBS
+    _NATIVE_LIBS = native_libs
     _FILES = files_dir
     _CACHE = cache_dir
     _PYLIB = os.path.join(files_dir, "pylib")
@@ -748,6 +750,269 @@ def _human(size):
 # self test: the evidence CI reads back off the device
 
 
+def _load_native_tkinter():
+    """Load the platform extension with its canonical CPython module name."""
+    import importlib.machinery
+    import importlib.util
+
+    existing = sys.modules.get("_tkinter")
+    if existing is not None:
+        return existing
+    pathname = os.path.join(_NATIVE_LIBS, "libpyra_tkinter.so")
+    loader = importlib.machinery.ExtensionFileLoader("_tkinter", pathname)
+    spec = importlib.util.spec_from_file_location("_tkinter", pathname, loader=loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    sys.modules["_tkinter"] = module
+    return module
+
+
+def needs_native_window(code, filename):
+    import ast
+    try:
+        tree = ast.parse(code, filename)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(item.name.split(".")[0] == "tkinter" for item in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "tkinter":
+            return True
+    return False
+
+
+def native_extension_available():
+    _load_native_tkinter()
+    return True
+
+
+def _load_stdlib_tk(files):
+    import importlib.util
+    path = os.path.join(files, "native-tkinter")
+    spec = importlib.util.spec_from_file_location("tkinter", os.path.join(path, "__init__.py"),
+                                                 submodule_search_locations=[path])
+    tk = importlib.util.module_from_spec(spec)
+    sys.modules["tkinter"] = tk
+    spec.loader.exec_module(tk)
+    return tk
+
+
+def _native_tk_env(files):
+    os.environ.update(TCL_LIBRARY=os.path.join(files, "tcl8.6"),
+                      TK_LIBRARY=os.path.join(files, "tk8.6"),
+                      HOME=files, DISPLAY=":0.0")
+
+
+def _install_density_defaults(tk):
+    """Two stock sizes do not follow a phone's density on their own.
+
+    Tk's scaling is set from the display it starts on. This renderer reports a
+    fixed 422 ppi whatever the phone is set to, so every point size and every
+    widget that measures a font stays at 420 dpi sizes on a 560 dpi screen.
+    Tk computes scaling from the display's dpi, so do the same from Android's
+    density, once, before the script runs.
+
+    The Treeview row height is the one ttk default that is a fixed pixel number
+    rather than a font measurement: a row stays 20 px while a line at this
+    density needs more, so every row clips. Raise it to a line's height.
+
+    A script that sets scaling or rowheight itself runs later and keeps its own
+    value.
+    """
+    from java import jclass
+    try:
+        from tkinter import font as tkfont
+        from tkinter import ttk
+    except Exception:
+        return
+
+    def android_dpi():
+        metrics = jclass("android.content.res.Resources").getSystem().getDisplayMetrics()
+        for name in ("densityDpi", "xdpi", "ydpi"):
+            try:
+                value = float(getattr(metrics, name) or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value > 0:
+                return value
+        return 0.0
+
+    def apply_scaling(root):
+        try:
+            dpi = android_dpi()
+            if dpi <= 0:
+                return
+            want = round(dpi / 72.0, 4)
+            have = float(root.tk.call("tk", "scaling"))
+            if abs(have - want) > 0.01:
+                root.tk.call("tk", "scaling", want)
+                jclass("android.util.Log").i(
+                    "pyra-native-tk",
+                    "Tk scaling %.4f for %d dpi (was %.4f)" % (want, dpi, have))
+        except BaseException:
+            pass
+
+    def apply(root=None):
+        try:
+            line = tkfont.nametofont("TkDefaultFont").metrics("linespace")
+            need = int(round(line * 1.25))
+            style = ttk.Style(root)
+            try:
+                current = int(float(style.lookup("Treeview", "rowheight") or 0))
+            except (TypeError, ValueError):
+                current = 0
+            if current < need:
+                style.configure("Treeview", rowheight=need)
+                jclass("android.util.Log").i(
+                    "pyra-native-tk", "Treeview rowheight %d px for a %d px line" % (need, line))
+        except BaseException:
+            pass
+
+    original_init = tk.Tk.__init__
+
+    def init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        apply_scaling(self)
+        apply(self)
+
+    tk.Tk.__init__ = init
+    original_theme = ttk.Style.theme_use
+
+    def theme_use(self, *args, **kwargs):
+        result = original_theme(self, *args, **kwargs)
+        if args:
+            apply(getattr(self, "master", None))
+        return result
+
+    ttk.Style.theme_use = theme_use
+
+
+def run_native_script(run_id, code, filename, files):
+    """Only called on SDL's owning thread, after the native library loads."""
+    from java import jclass
+    saved = {key: sys.modules.pop(key) for key in list(sys.modules)
+             if key == "tkinter" or key.startswith("tkinter.")}
+    tk = None
+    try:
+        _native_tk_env(files)
+        _load_native_tkinter()
+        tk = _load_stdlib_tk(files)
+        _install_density_defaults(tk)
+        jclass("android.util.Log").i("pyra-native-tk", "Editor run using " + tk.__file__ + ": " + filename)
+    except BaseException:
+        jclass("android.util.Log").e("pyra-native-tk", traceback.format_exc())
+    if tk is None:
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+        return False  # User code has not run, so fallback is safe.
+    try:
+        _THREADS[run_id] = threading.get_ident()
+        _execute(run_id, code, filename)
+        return True
+    finally:
+        root = getattr(tk, "_default_root", None)
+        if root is not None:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+
+
+def native_window_probe(files, native_libs):
+    """Debug-only window on SDL's actual UI thread, with no shim calls."""
+    import importlib.util
+    from java import jclass
+    global _NATIVE_LIBS
+    _NATIVE_LIBS = native_libs
+    _load_native_tkinter()
+    runtime_log = jclass("android.util.Log")
+    for name in ("TCL_LIBRARY", "TK_LIBRARY", "HOME", "DISPLAY"):
+        os.environ[name] = {"TCL_LIBRARY": os.path.join(files, "tcl8.6"),
+                            "TK_LIBRARY": os.path.join(files, "tk8.6"),
+                            "HOME": files, "DISPLAY": ":0.0"}[name]
+    saved = {key: sys.modules.pop(key) for key in list(sys.modules)
+             if key == "tkinter" or key.startswith("tkinter.")}
+    root = None
+    try:
+        path = os.path.join(files, "native-tkinter")
+        spec = importlib.util.spec_from_file_location("tkinter", os.path.join(path, "__init__.py"),
+                                                     submodule_search_locations=[path])
+        tk = importlib.util.module_from_spec(spec)
+        sys.modules["tkinter"] = tk
+        spec.loader.exec_module(tk)
+        from tkinter import font, ttk
+
+        class NativePanel(ttk.Frame):
+            def __init__(self, master):
+                super().__init__(master, padding=20)
+                self.phase = 0
+                self.bound = tk.StringVar(value="Tap the canvas to test binding")
+                title_font = font.Font(root=master, name="PyraProof", family="Helvetica", size=18, weight="bold")
+                tk.Label(self, text="Native tkinter", font=title_font).pack(pady=10)
+                ttk.Label(self, text="ttk.Frame subclass · PyraProof named font").pack(pady=8)
+                self.progress = ttk.Progressbar(self, mode="determinate", maximum=20, length=290)
+                self.progress.pack(pady=6)
+                self.canvas = tk.Canvas(self, width=320, height=200, background="#f5f4ef")
+                self.canvas.pack(pady=12)
+                self.canvas.create_arc(12, 22, 148, 145, start=22, extent=230, fill="#d19b48", outline="#1e252a")
+                self.polygon = self.canvas.create_polygon(180, 40, 250, 15, 306, 91, 250, 147, fill="#29716a")
+                self.image = tk.PhotoImage(master=master, width=36, height=24)
+                self.image.put("#27598a", to=(0, 0, 36, 24))
+                self.canvas.create_image(155, 173, image=self.image)
+                self.canvas.bind("<Button-1>", self.on_tap)
+                ttk.Label(self, textvariable=self.bound).pack(pady=6)
+                ttk.Button(self, text="Close", command=master.destroy).pack(pady=12)
+                self.after(120, self.animate)
+
+            def animate(self):
+                self.phase += 1
+                self.progress["value"] = self.phase
+                self.canvas.move(self.polygon, 0, 1 if self.phase <= 10 else -1)
+                if self.phase < 20:
+                    self.after(120, self.animate)
+                else:
+                    runtime_log.i("pyra-native-tk", "after() animation completed 20 frames")
+
+            def on_tap(self, event):
+                self.bound.set("Canvas binding fired")
+                runtime_log.i("pyra-native-tk", "Canvas binding fired")
+
+        root = tk.Tk()
+        root.title("Native Tk proof")
+        root.geometry(f"{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0")
+        panel = NativePanel(root)
+        panel.pack(fill="both", expand=True)
+        runtime_log.i("pyra-native-tk", f"Native window: {tk.__file__}; Tcl {root.tk.call('info', 'patchlevel')}")
+        root.after(2000, lambda: panel.canvas.event_generate("<Button-1>", x=120, y=100))
+        root.after(60000, root.destroy)
+        root.mainloop()
+        runtime_log.i("pyra-native-tk", "Native mainloop returned")
+    finally:
+        if root is not None:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        for key in list(sys.modules):
+            if key == "tkinter" or key.startswith("tkinter."):
+                sys.modules.pop(key)
+        sys.modules.update(saved)
+
+
+def _native_tk_abi_probe():
+    module = _load_native_tkinter()
+    detail = f"{module.__spec__.origin}; Tcl {module.TCL_VERSION}, Tk {module.TK_VERSION}"
+    from java import jclass
+    jclass("android.util.Log").i("pyra-native-tk", detail)
+    return detail
+
+
 def selftest():
     results = {"python": sys.version.split()[0], "checks": []}
 
@@ -783,6 +1048,8 @@ def selftest():
     check("black", lambda: __import__("black").__version__)
     check("isort", lambda: __import__("isort").__version__)
     check("tkinter", lambda: __import__("tkinter").TkVersion)
+    if _NATIVE_LIBS and os.path.isfile(os.path.join(_NATIVE_LIBS, "libpyra_tkinter.so")):
+        check("Native _tkinter ABI", _native_tk_abi_probe)
     check("ssl", lambda: __import__("ssl").OPENSSL_VERSION)
     check(
         "https",
