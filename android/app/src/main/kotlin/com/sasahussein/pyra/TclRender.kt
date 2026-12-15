@@ -27,12 +27,9 @@ object TclRender {
                 // The layer's widgets go into Tk's root window, not a toplevel:
                 // they are packed against "." and this is the window on screen.
                 val title = opts.optString("title", "Pyra")
-                val geometry = opts.optString("geometry", "")
-                val place = if (geometry.isNotEmpty()) {
-                    "wm geometry . ${q(geometry)}"
-                } else {
-                    "wm geometry . \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
-                }
+                // The script's own geometry is a desktop window size; here the
+                // window is the screen, or the widgets have no room.
+                val place = "wm geometry . \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
                 listOf(
                     "set ::pyra($id) .",
                     "catch {$place}",
@@ -146,9 +143,6 @@ object TclRender {
                 out.add("if {$isWindow} {catch {.pyra_hdr.t configure -text ${q(it)}}}")
                 out.add("if {$isWindow} {catch {wm title . ${q(it)}}}")
             }
-        }
-        opts.optString("geometry", "").let {
-            if (it.isNotEmpty()) out.add("if {$isWindow} {catch {wm geometry . ${q(it)}}}")
         }
         opts.optString("text", "").let {
             if (it.isNotEmpty()) out.add("if {$isWidget} {catch {\$::pyra($id) configure -text ${q(it)}}}")
