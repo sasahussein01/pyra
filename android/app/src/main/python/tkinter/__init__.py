@@ -35,6 +35,13 @@ def _send(payload):
         pass
 
 
+def tk_close():
+    """Called from the app when the window's back arrow is used."""
+    global _closed
+    _closed = True
+    return json.dumps({"ok": True})
+
+
 def tk_event(payload):
     """Called from the app: a click, a keystroke, a window close."""
     try:

@@ -31,10 +31,12 @@ class TkActivity : SDLActivity() {
             Log.e("pyra", "could not unpack the Tcl and Tk libraries", t)
         }
         super.onCreate(saved)
+        TkHost.current = this
         TkHost.started()
     }
 
     override fun onDestroy() {
+        TkHost.current = null
         TkHost.stopped()
         super.onDestroy()
     }

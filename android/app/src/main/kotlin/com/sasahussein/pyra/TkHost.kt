@@ -25,6 +25,10 @@ object TkHost {
     @Volatile
     var wanted: Boolean = false
 
+    /** The live Tk activity, so the back arrow can close it. */
+    @Volatile
+    var current: TkActivity? = null
+
     private val queue = LinkedBlockingQueue<String>()
 
     /** Instructions waiting for Tk to evaluate them. */
@@ -70,12 +74,31 @@ object TkHost {
      */
     @JvmStatic
     fun event(id: Int) {
+        if (id < 0) {
+            closeWindow()
+            return
+        }
         try {
             Python.getInstance().getModule("tkinter")
                 .callAttr("tk_event", "{\"id\":$id}")
         } catch (t: Throwable) {
             // The Python side may not be up yet; a lost click is not fatal.
         }
+    }
+
+    /**
+     * The back arrow in the Tk window. The script's mainloop has to return the
+     * way it does when the window closes, so the console page shows the run
+     * finished rather than a window that vanished under it.
+     */
+    private fun closeWindow() {
+        try {
+            Python.getInstance().getModule("tkinter").callAttr("tk_close")
+        } catch (t: Throwable) {
+            // Python is gone; finishing the activity is still the right thing.
+        }
+        val activity = current
+        activity?.runOnUiThread { activity.finish() }
     }
 
     fun start(context: Context) {

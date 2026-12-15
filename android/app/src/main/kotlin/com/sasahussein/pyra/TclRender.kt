@@ -24,21 +24,34 @@ object TclRender {
         val opts = o.optJSONObject("opts") ?: JSONObject()
         return when (o.optString("op")) {
             "window" -> {
+                // The layer's widgets go into Tk's root window, not a toplevel:
+                // they are packed against "." and this is the window on screen.
+                val title = opts.optString("title", "Pyra")
                 val geometry = opts.optString("geometry", "")
                 val place = if (geometry.isNotEmpty()) {
-                    "wm geometry \$::pyra($id) ${q(geometry)}"
+                    "wm geometry . ${q(geometry)}"
                 } else {
-                    "wm geometry \$::pyra($id) \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
+                    "wm geometry . \"[winfo screenwidth .]x[winfo screenheight .]+0+0\""
                 }
                 listOf(
-                    "catch {toplevel .w$id}",
-                    "set ::pyra($id) .w$id",
-                    "wm title \$::pyra($id) ${q(opts.optString("title", "Pyra"))}",
-                    place,
+                    "set ::pyra($id) .",
+                    "catch {$place}",
+                    "catch {wm title . ${q(title)}}",
+                    // Tk draws its own grey decoration frame; we draw the bar.
+                    "catch {wm overrideredirect . 1}",
+                    "catch {destroy .pyra_hdr}",
+                    "catch {frame .pyra_hdr -background \"#000000\" -height 56}",
+                    "catch {pack .pyra_hdr -side top -fill x}",
+                    "catch {pack propagate .pyra_hdr 0}",
+                    "catch {button .pyra_hdr.back -text \"\u2190\" -background \"#000000\" -foreground \"#ffffff\" -activebackground \"#000000\" -activeforeground \"#ffffff\" -relief flat -borderwidth 0 -highlightthickness 0 -font {Helvetica 17} -command {::pyra_fire -1}}",
+                    "catch {pack .pyra_hdr.back -side left -padx 6}",
+                    "catch {label .pyra_hdr.t -text ${q(title)} -background \"#000000\" -foreground \"#ffffff\" -anchor w -font {Helvetica 15}}",
+                    "catch {pack .pyra_hdr.t -side left -fill x -expand 1 -padx 4}",
                 )
             }
             "widget" -> listOfNotNull(widget(id, o, opts))
             "geometry" -> geometry(id, o, opts)
+            "config" -> config(id, opts)
             "value" -> value(id, o.optString("value", ""))
             "items" -> items(id, o)
             "canvas" -> canvas(id, o)
@@ -118,6 +131,35 @@ object TclRender {
             "catch {$w insert 0 ${q(value)}}",
             "catch {$w configure -text ${q(value)}}",
         )
+    }
+
+    /**
+     * A later configure() call. The window's title and geometry belong to the
+     * header bar we draw; everything else goes to the widget itself.
+     */
+    private fun config(id: Int, opts: JSONObject): List<String> {
+        val out = mutableListOf<String>()
+        val isWindow = "[info exists ::pyra($id)] && \$::pyra($id) eq \".\""
+        val isWidget = "[info exists ::pyra($id)] && \$::pyra($id) ne \".\""
+        opts.optString("title", "").let {
+            if (it.isNotEmpty()) {
+                out.add("if {$isWindow} {catch {.pyra_hdr.t configure -text ${q(it)}}}")
+                out.add("if {$isWindow} {catch {wm title . ${q(it)}}}")
+            }
+        }
+        opts.optString("geometry", "").let {
+            if (it.isNotEmpty()) out.add("if {$isWindow} {catch {wm geometry . ${q(it)}}}")
+        }
+        opts.optString("text", "").let {
+            if (it.isNotEmpty()) out.add("if {$isWidget} {catch {\$::pyra($id) configure -text ${q(it)}}}")
+        }
+        opts.optString("bg", "").let {
+            if (it.isNotEmpty()) out.add("if {$isWidget} {catch {\$::pyra($id) configure -background ${q(it)}}}")
+        }
+        opts.optString("fg", "").let {
+            if (it.isNotEmpty()) out.add("if {$isWidget} {catch {\$::pyra($id) configure -foreground ${q(it)}}}")
+        }
+        return out
     }
 
     /** A tkinter font, either {"size": 16} or the ("family", 16, "bold") tuple. */
