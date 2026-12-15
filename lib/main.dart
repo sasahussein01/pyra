@@ -684,11 +684,14 @@ Future<void> _previewFix(BuildContext context, BuildContext sheetContext, AppSta
       SelectableText(edit.after ?? '(remove this line)', style: const TextStyle(fontFamily: 'JetBrainsMono')),
     ])),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        const Flexible(child: Text('Edits code. Review before applying.', style: TextStyle(fontSize: 11))),
-        const SizedBox(width: 8),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fix')),
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        const Text('Edits code. Review before applying.', style: TextStyle(fontSize: 11)),
+        const SizedBox(height: 6),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fix')),
+        ]),
       ]),
     ],
   ));
