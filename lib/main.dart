@@ -301,77 +301,20 @@ class _HomeScreenState extends State<HomeScreen> {
       isScrollControlled: true,
       builder: (_) => _ProblemsSheet(
         errors: app.errors,
-        onJump: (line) {
+        onJump: (problem) {
           Navigator.of(context).pop();
-          _editorKey.currentState?.jumpToLine(line);
+          _editorKey.currentState?.jumpToLine(problem.line, column: problem.col);
         },
       ),
     );
   }
 
   void _showFind(BuildContext context, AppState app) {
-    final controller = TextEditingController();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        final c = AppColors.of(context);
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(Radii.lg),
-              border: Border.all(color: c.line),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    style: TextStyle(color: c.ink, fontFamily: 'Inter'),
-                    decoration: InputDecoration(
-                      hintText: 'Find in file',
-                      hintStyle: TextStyle(color: c.inkFaint),
-                      border: InputBorder.none,
-                    ),
-                    onSubmitted: (value) {
-                      final index = app.controller.text.indexOf(value);
-                      if (index >= 0) {
-                        app.controller.selection = TextSelection(
-                          baseOffset: index,
-                          extentOffset: index + value.length,
-                        );
-                      }
-                      Navigator.of(sheetContext).pop();
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.search_rounded, color: c.primary),
-                  onPressed: () {
-                    final value = controller.text;
-                    final index = app.controller.text.indexOf(value);
-                    if (index >= 0) {
-                      app.controller.selection = TextSelection(
-                        baseOffset: index,
-                        extentOffset: index + value.length,
-                      );
-                    }
-                    Navigator.of(sheetContext).pop();
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      useSafeArea: true,
+      builder: (_) => _FindReplaceSheet(editor: app.controller),
     );
   }
 
@@ -648,11 +591,76 @@ class _ErrorBadge extends StatelessWidget {
   );
 }
 
+class _FindReplaceSheet extends StatefulWidget {
+  const _FindReplaceSheet({required this.editor});
+  final TextEditingController editor;
+
+  @override
+  State<_FindReplaceSheet> createState() => _FindReplaceSheetState();
+}
+
+class _FindReplaceSheetState extends State<_FindReplaceSheet> {
+  final _find = TextEditingController();
+  final _replacement = TextEditingController();
+  String? _status;
+
+  void _next() {
+    final query = _find.text;
+    if (query.isEmpty) return;
+    final value = widget.editor.value;
+    var index = value.text.indexOf(query, value.selection.end.clamp(0, value.text.length).toInt());
+    if (index < 0) index = value.text.indexOf(query);
+    if (index < 0) {
+      setState(() => _status = 'No matches.');
+      return;
+    }
+    widget.editor.selection = TextSelection(baseOffset: index, extentOffset: index + query.length);
+    FocusScope.of(context).unfocus();
+    Navigator.pop(context);
+  }
+
+  void _replaceAll() {
+    final query = _find.text;
+    if (query.isEmpty) return;
+    final editor = widget.editor;
+    final matches = query.allMatches(editor.text).length;
+    if (matches > 0) {
+      final newText = editor.text.replaceAll(query, _replacement.text);
+      editor.value = TextEditingValue(text: newText, selection: const TextSelection.collapsed(offset: 0));
+    }
+    setState(() => _status = matches == 0 ? 'No matches.' : 'Replaced $matches ${matches == 1 ? 'match' : 'matches'}.');
+  }
+
+  @override
+  void dispose() {
+    _find.dispose();
+    _replacement.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Find and replace', style: Theme.of(context).textTheme.titleLarge),
+      TextField(controller: _find, autofocus: true, decoration: const InputDecoration(labelText: 'Find'), onSubmitted: (_) => _next()),
+      TextField(controller: _replacement, decoration: const InputDecoration(labelText: 'Replace with')),
+      if (_status != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_status!)),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, children: [
+        OutlinedButton(onPressed: _next, child: const Text('Find next')),
+        FilledButton(onPressed: _replaceAll, child: const Text('Replace all')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+      ]),
+    ]),
+  );
+}
+
 class _ProblemsSheet extends StatelessWidget {
   const _ProblemsSheet({required this.errors, required this.onJump});
 
   final List<LintError> errors;
-  final ValueChanged<int> onJump;
+  final ValueChanged<LintError> onJump;
 
   @override
   Widget build(BuildContext context) {
@@ -717,7 +725,7 @@ class _ProblemsSheet extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final e = errors[index];
                         return ListTile(
-                          onTap: () => onJump(e.line),
+                          onTap: () => onJump(e),
                           leading: Icon(
                             e.isError ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
                             color: e.isError ? c.danger : c.warn,
@@ -912,9 +920,9 @@ class _AppDrawer extends StatelessWidget {
                   isScrollControlled: true,
                   builder: (_) => _ProblemsSheet(
                     errors: app.errors,
-                    onJump: (line) {
+                    onJump: (problem) {
                       Navigator.of(context).pop();
-                      editorKey.currentState?.jumpToLine(line);
+                      editorKey.currentState?.jumpToLine(problem.line, column: problem.col);
                     },
                   ),
                 );

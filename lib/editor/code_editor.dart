@@ -392,7 +392,7 @@ class CodeEditorState extends State<CodeEditor> {
     widget.onCursorMoved?.call(TextCursor(line, offset - lastStart + 1));
   }
 
-  void _jumpToLine(int line) {
+  void _jumpToLine(int line, {int column = 0}) {
     final text = widget.controller.text;
     var offset = 0;
     var current = 1;
@@ -402,8 +402,15 @@ class CodeEditorState extends State<CodeEditor> {
       offset = next + 1;
       current++;
     }
-    widget.controller.selection =
-        TextSelection.collapsed(offset: math.min(offset, text.length));
+    final nextBreak = text.indexOf('\n', offset);
+    final end = nextBreak < 0 ? text.length : nextBreak;
+    widget.controller.selection = TextSelection.collapsed(
+      offset: (offset + column).clamp(offset, end).toInt(),
+    );
+    final target = (current - 2) * _lineHeight;
+    if (_textScroll.hasClients) {
+      _textScroll.jumpTo(target.clamp(0, _textScroll.position.maxScrollExtent).toDouble());
+    }
     focusNode.requestFocus();
   }
 
@@ -614,7 +621,7 @@ class CodeEditorState extends State<CodeEditor> {
     );
   }
 
-  void jumpToLine(int line) => _jumpToLine(line);
+  void jumpToLine(int line, {int column = 0}) => _jumpToLine(line, column: column);
 }
 
 /// The thin vertical rules that mark each indentation level, so nested blocks
