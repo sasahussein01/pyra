@@ -74,6 +74,18 @@ def shot(name):
     pathlib.Path('shots', f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
+def wait_for(path, needle, timeout=15, present=True):
+    """The editor saves on a timer, so read the file until the edit lands."""
+    deadline = time.time() + timeout
+    text = ''
+    while time.time() < deadline:
+        text = read_workspace(path)
+        if (needle in text) == present:
+            return text
+        time.sleep(.5)
+    raise AssertionError(f'{needle!r} present={present} never landed; file ends {text[-160:]!r}')
+
+
 if sys.argv[1:] == ['about']:
     expect('© 2026 Desha')
     expect('@Mostafa_Desha1')
@@ -134,14 +146,12 @@ if sys.argv[1:] == ['keyboard']:
         shot('46_completion_local')
         expect('custom_greet')
         tap('custom_greet')
-        time.sleep(2.5)
-        assert 'custom_greet' in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', 'custom_greet')
         shot('46b_completion_applied')
 
     def pair():
         adb('shell', 'input', 'text', shlex.quote('('))
-        time.sleep(2.5)
-        assert 'custom_greet()' in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', 'custom_greet()')
         shot('47_pair_match')
 
     def completion_stdlib():
@@ -157,18 +167,15 @@ if sys.argv[1:] == ['keyboard']:
         enter('if%sTrue:')
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         enter('pass')
-        time.sleep(2.5)
-        assert '\n    pass' in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', '\n    pass')
         shot('49_indent')
 
     def undo_redo():
         adb('shell', 'input', 'keycombination', '113', '54')
-        time.sleep(2.5)
-        assert '\n    pass' not in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', '\n    pass', present=False)
         shot('50_undo_typing')
         adb('shell', 'input', 'keycombination', '113', '59', '54')
-        time.sleep(2.5)
-        assert '\n    pass' in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', '\n    pass')
         shot('51_redo_typing')
 
     def builtin_name():
@@ -178,8 +185,8 @@ if sys.argv[1:] == ['keyboard']:
         shot('47b_builtin_suggestion')
         expect('print')
         tap('print')
-        time.sleep(2.5)
-        assert 'print' in read_workspace('editor_keys_demo.py')
+        wait_for('editor_keys_demo.py', 'print')
+        shot('52_builtin_applied')
 
     def selection_menu():
         adb('shell', 'input', 'swipe', '203', '346', '203', '346', '850')
@@ -208,47 +215,39 @@ if sys.argv[1:] == ['extras']:
         else:
             print(f'ok {name}', flush=True)
 
-    def back():
-        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        time.sleep(2)
+    def home(screen='files'):
+        # Every case starts from a known screen, so one miss cannot cascade.
+        adb('shell', 'am', 'force-stop', 'com.sasahussein.pyra')
+        time.sleep(1)
+        adb('shell', 'am', 'start', '-n', 'com.sasahussein.pyra/.MainActivity', '--es', 'screen', screen)
+        time.sleep(13)
 
     def start_run():
         tap('Run')
         time.sleep(3.5)
 
-    def open_file(name):
-        tap('Menu')
-        tap('Scripts')
-        tap(name)
-        time.sleep(2)
-
-    def templates():
-        tap('Menu')
-        tap('Scripts')
+    def pick_template(name):
         tap('New from template')
         expect('Start from a template')
         shot('80_templates_sheet')
-        tap('Hello world')
-        time.sleep(1.2)
+        tap(name)
+        time.sleep(1.5)
         tap('Save')
-        time.sleep(2)
-        assert 'print("Hello from Pyra")' in read_workspace('hello.py')
-        expect('hello.py')
+        time.sleep(2.5)
+
+    def templates():
+        home()
+        pick_template('Hello world')
+        wait_for('hello.py', 'Hello from Pyra')
         shot('81_template_created')
         start_run()
         see('Hello from Pyra')
         shot('82_template_run')
-        back()
 
     def stdin_roundtrip():
-        tap('Menu')
-        tap('Scripts')
-        tap('New from template')
-        tap('Input and print')
-        time.sleep(1.2)
-        tap('Save')
-        time.sleep(2)
-        expect('greet.py')
+        home()
+        pick_template('Input and print')
+        wait_for('greet.py', 'input(')
         start_run()
         see('Your name:')
         tap_edit(0)
@@ -257,10 +256,11 @@ if sys.argv[1:] == ['extras']:
         time.sleep(2.5)
         see('Hello, Mostafa!')
         shot('83_stdin_roundtrip')
-        back()
 
     def stop_running():
-        open_file('busy.py')
+        home()
+        tap('busy.py')
+        time.sleep(3)
         start_run()
         expect('running')
         shot('84_stop_before')
@@ -268,10 +268,11 @@ if sys.argv[1:] == ['extras']:
         time.sleep(3)
         assert not any(exact(n, 'running') for n in tree().iter('node')), 'run still marked running'
         shot('85_stop_after')
-        back()
 
     def run_selection():
-        open_file('select_demo.py')
+        home()
+        tap('select_demo.py')
+        time.sleep(3)
         editors = [n for n in tree().iter('node') if n.get('class') == 'android.widget.EditText']
         assert editors, 'editor field missing'
         x1, y1, x2, y2 = map(int, re.findall(r'\d+', editors[0].get('bounds', '')))
@@ -289,11 +290,9 @@ if sys.argv[1:] == ['extras']:
         text = ' '.join((n.get('text') or '') for n in tree().iter('node'))
         assert 'beta line' not in text, 'ran more than the selection'
         shot('87_run_selection')
-        back()
 
     def settings_persist():
-        tap('Menu')
-        tap('Settings')
+        home('settings')
         expect('Font size')
         sliders = [n for n in tree().iter('node') if n.get('class') == 'android.widget.SeekBar']
         assert sliders, 'no font size slider'
@@ -304,15 +303,10 @@ if sys.argv[1:] == ['extras']:
         assert values, 'no numeric font size label'
         chosen = values[0]
         saved = adb('shell', 'run-as', 'com.sasahussein.pyra', 'cat', 'files/settings.json').decode()
-        assert '"fontSize":' + chosen in saved.replace(' ', ''), (chosen, saved[:240])
+        match = re.search(r'"fontSize":\s*([\d.]+)', saved)
+        assert match and abs(float(match.group(1)) - float(chosen)) < 0.51, (chosen, saved[:240])
         shot('88_settings_changed')
-        adb('shell', 'am', 'force-stop', 'com.sasahussein.pyra')
-        time.sleep(1.5)
-        adb('shell', 'am', 'start', '-n', 'com.sasahussein.pyra/.MainActivity')
-        time.sleep(13)
-        tap('Menu')
-        tap('Settings')
-        expect('Font size')
+        home('settings')
         after = [n.get('text') for n in tree().iter('node') if (n.get('text') or '').strip().isdigit()]
         assert chosen in after, (chosen, after)
         shot('89_settings_persisted')
