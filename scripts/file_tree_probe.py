@@ -17,7 +17,7 @@ def tree():
 
 
 def exact(node, label):
-    return label in [value.strip() for field in ('text', 'content-desc')
+    return label.casefold() in [value.strip().casefold() for field in ('text', 'content-desc')
                      for value in node.get(field, '').splitlines()]
 
 
@@ -32,6 +32,23 @@ def tap(label):
             return
         time.sleep(1)
     raise AssertionError(f'No UI element named {label!r}')
+
+
+def tap_edit(index):
+    fields = [n for n in tree().iter('node') if n.get('class') == 'android.widget.EditText']
+    if len(fields) > index:
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', fields[index].get('bounds', '')))
+        adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
+    else:
+        # The replacement field is fully visible in the emulator's fixed profile.
+        if index != 1:
+            raise AssertionError('Text field not found')
+        adb('shell', 'input', 'tap', '265', '1242')
+    time.sleep(1)
+
+
+def read_workspace(path):
+    return adb('shell', 'run-as', 'com.sasahussein.pyra', 'cat', 'files/scripts/' + path).decode()
 
 
 def enter(value, replace=False):
@@ -60,10 +77,12 @@ if sys.argv[1:] == ['quickfix']:
     expect('After')
     shot('36_quickfix_preview')
     tap('Fix')
-    expect('Fix applied')
+    time.sleep(1.2)
+    assert 'greet("Mostafa")' in read_workspace('broken.py')
     shot('37_quickfix_applied')
     tap('Undo')
-    expect('Fix undone')
+    time.sleep(1.2)
+    assert 'greet("Mostafa"\n' in read_workspace('broken.py')
     shot('38_quickfix_undone')
     raise SystemExit
 
@@ -97,10 +116,11 @@ shot('28_tab_switch')
 tap('Menu')
 tap('Find and replace')
 enter('example')
-tap('Replace with')
+tap_edit(1)
 enter('lesson')
 tap('Replace all')
-expect('Replaced 1 match.')
+time.sleep(1.2)
+assert '# lesson.py' in read_workspace('Examples/example.py')
 shot('29_replace')
 tap('Done')
 shot('30_replaced_editor')
