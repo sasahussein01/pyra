@@ -700,6 +700,55 @@ def _native_tk_env(files):
                       HOME=files, DISPLAY=":0.0")
 
 
+def _install_density_defaults(tk):
+    """Stock ttk sizes are pixel numbers chosen for a 96 dpi screen.
+
+    The one that visibly breaks on a phone is the Treeview row height: a row
+    stays 20 px while a line at this density needs more, so every row clips.
+    Raise the default to a line's height at the current density. A script that
+    sets rowheight itself runs later and keeps its own value.
+    """
+    from java import jclass
+    try:
+        from tkinter import font as tkfont
+        from tkinter import ttk
+    except Exception:
+        return
+
+    def apply(root=None):
+        try:
+            line = tkfont.nametofont("TkDefaultFont").metrics("linespace")
+            need = int(round(line * 1.25))
+            style = ttk.Style(root)
+            try:
+                current = int(float(style.lookup("Treeview", "rowheight") or 0))
+            except (TypeError, ValueError):
+                current = 0
+            if current < need:
+                style.configure("Treeview", rowheight=need)
+                jclass("android.util.Log").i(
+                    "pyra-native-tk", "Treeview rowheight %d px for a %d px line" % (need, line))
+        except BaseException:
+            pass
+
+    original_init = tk.Tk.__init__
+
+    def init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        apply(self)
+
+    tk.Tk.__init__ = init
+    original_theme = ttk.Style.theme_use
+
+    def theme_use(self, *args, **kwargs):
+        result = original_theme(self, *args, **kwargs)
+        if args:
+            apply(getattr(self, "master", None))
+        return result
+
+    ttk.Style.theme_use = theme_use
+
+
 def run_native_script(run_id, code, filename, files):
     """Only called on SDL's owning thread, after the native library loads."""
     from java import jclass
@@ -710,6 +759,7 @@ def run_native_script(run_id, code, filename, files):
         _native_tk_env(files)
         _load_native_tkinter()
         tk = _load_stdlib_tk(files)
+        _install_density_defaults(tk)
         jclass("android.util.Log").i("pyra-native-tk", "Editor run using " + tk.__file__ + ": " + filename)
     except BaseException:
         jclass("android.util.Log").e("pyra-native-tk", traceback.format_exc())

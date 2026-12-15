@@ -25,6 +25,20 @@ for size in (9, 13, 17):
     face = font.Font(root=root, family='Helvetica', size=size)
     evidence(f'Density font {size}', f'{face.metrics("linespace")} px')
     tk.Label(root, font=face, text=f'{size} point at this density').pack(pady=6)
+from tkinter import ttk  # noqa: E402  (after the root exists)
+
+style = ttk.Style()
+for option in ('rowheight',):
+    evidence('Style Treeview ' + option, style.lookup('Treeview', option))
+for option in ('width', 'arrowsize'):
+    evidence('Style Scrollbar ' + option, style.lookup('TScrollbar', option))
+evidence('Style Checkbutton indicatorsize', style.lookup('TCheckbutton', 'indicatorsize'))
+for name, widget in [('Canvas', tk.Canvas(root)), ('Entry', tk.Entry(root)),
+                     ('ttkButton', ttk.Button(root, text='x')),
+                     ('Treeview', ttk.Treeview(root)), ('Scrollbar', ttk.Scrollbar(root)),
+                     ('Listbox', tk.Listbox(root)), ('Text', tk.Text(root))]:
+    evidence('Requested ' + name, f'{widget.winfo_reqwidth()}x{widget.winfo_reqheight()}')
+
 root.after(600, lambda: evidence('Frame ready', 'density'))
 root.after(9000, root.destroy)
 root.mainloop()

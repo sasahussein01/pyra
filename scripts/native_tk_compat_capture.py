@@ -37,10 +37,17 @@ while pending and time.monotonic() < end:
 for _ in range(26):
     log = adb('logcat', '-d', '-s', 'pyra-tk-parity:V').decode(errors='replace')
     if 'Clean mainloop exit' in log:
-        time.sleep(5)
-        pathlib.Path('shots', '74_native_callback_and_exit_console.png').write_bytes(adb('exec-out', 'screencap', '-p'))
-        adb('shell', 'uiautomator', 'dump', '/sdcard/pyra_console.xml')
-        pathlib.Path('shots', 'native_console_text.txt').write_bytes(adb('exec-out', 'cat', '/sdcard/pyra_console.xml'))
+        # The console screen has to be up with the run's text before we shoot.
+        for _ in range(30):
+            adb('shell', 'uiautomator', 'dump', '/sdcard/pyra_console.xml')
+            dump = adb('exec-out', 'cat', '/sdcard/pyra_console.xml')
+            text = dump.decode(errors='replace')
+            if 'callback traceback reached the run output' in text or 'Intentional Tk callback' in text:
+                time.sleep(1)
+                pathlib.Path('shots', '74_native_callback_and_exit_console.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+                pathlib.Path('shots', 'native_console_text.txt').write_bytes(dump)
+                break
+            time.sleep(1)
         break
     time.sleep(.75)
 pathlib.Path('shots', 'native_compat_logcat.txt').write_text(log)

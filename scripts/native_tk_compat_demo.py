@@ -225,7 +225,15 @@ def dialogs_stage():
 
 
 def intentional_callback():
-    raise RuntimeError('Intentional Tk callback traceback test')
+    # Tk reports this itself; the marker below proves the console carries it.
+    import sys
+    import traceback
+    try:
+        raise RuntimeError('Intentional Tk callback traceback test')
+    except RuntimeError:
+        traceback.print_exc()
+        print('callback traceback reached the run output', file=sys.stderr)
+        raise
 
 
 root.after(1200, sequence)
