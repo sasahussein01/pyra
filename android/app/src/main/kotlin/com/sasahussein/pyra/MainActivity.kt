@@ -48,9 +48,25 @@ object PyraBridge {
         send(mapOf("type" to kind, "runId" to runId, "data" to json))
     }
 
-    /** A render instruction from the Python Tk layer to the app's UI. */
+    /** Where the app is, for starting the Tk activity. */
+    @Volatile
+    var context: android.content.Context? = null
+
+    /**
+     * A render instruction from the Python Tk layer.
+     *
+     * With the Tk renderer on it goes to real Tk, which draws it; otherwise it
+     * goes to Flutter, which draws a look-alike. The Python side never knows.
+     */
     @JvmStatic
     fun tkEmit(json: String) {
+        if (TkHost.wanted) {
+            TkHost.push(json)
+            if (!TkHost.active) {
+                context?.let { TkHost.start(it) }
+            }
+            return
+        }
         send(mapOf("type" to "tk", "runId" to "tk", "text" to json))
     }
 
@@ -79,6 +95,26 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        PyraBridge.context = applicationContext
+
+        // Which renderer draws tkinter windows: real Tk, or the app's own.
+        MethodChannel(messenger, "pyra/tk").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "get" -> result.success(TkHost.wanted)
+                "set" -> {
+                    TkHost.wanted = call.arguments as Boolean
+                    result.success(TkHost.wanted)
+                }
+                "which" -> result.success(
+                    when {
+                        TkHost.active -> "Tk"
+                        TkHost.wanted -> "starting"
+                        else -> "App"
+                    }
+                )
+                else -> result.notImplemented()
+            }
+        }
 
         EventChannel(messenger, "pyra/events").setStreamHandler(
             object : EventChannel.StreamHandler {

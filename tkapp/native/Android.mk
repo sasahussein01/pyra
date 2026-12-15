@@ -1,7 +1,8 @@
 LOCAL_PATH := $(call my-dir)
 
-# The native side of the Tk probe: SDL runs SDL_main from this library on its
-# own thread, and this is where Tcl and Tk get initialized.
+# The native side of real Tk: SDL runs SDL_main from this library on its own
+# thread, and that is where Tcl and Tk are initialized and where the app's
+# tkinter instructions are evaluated.
 include $(CLEAR_VARS)
 
 tcl_path := $(LOCAL_PATH)/../tcl
@@ -14,7 +15,7 @@ LOCAL_MODULE := main
 
 LOCAL_C_INCLUDES := $(tcl_includes) $(tk_includes)
 
-LOCAL_SRC_FILES := tkprobe.c
+LOCAL_SRC_FILES := tkrenderer.c
 
 LOCAL_CFLAGS := -O2
 
