@@ -95,3 +95,32 @@ Reference frame: workflow `tkref` installs AndroWish's own released APK
 (`https://androwish.org/download/AndroWish64-8e9d986cd1-debug.apk`) on the same
 emulator and photographs it. That is their shell, not Pyra: evidence that Tk
 draws on Android with these sources, not evidence about our integration.
+
+## It draws
+
+Run 49431453491, commit 43eb35f: the probe app on the emulator shows a Tk
+toplevel drawn by Tk itself, title bar "Tk on Android", a Helvetica 22 label,
+a "tcl 8.6.10 / tk 8.6.10" label and a Close button. The log:
+
+    tkprobe starting
+    tcl 8.6.10 up
+    tk 8.6 up, library /data/user/0/com.sasahussein.tkprobe/files/tk8.6
+    script ok:
+
+Three things had to be true, and each was a real failure first:
+
+- Tcl panics print to stderr, which goes nowhere on Android, so a crash shows
+  up as a bare SIGABRT. `Tcl_SetPanicProc` with a handler that calls
+  `__android_log_print` (varargs signature, not `va_list`) makes the reason
+  visible.
+- Tk's font setup expands `~`, so `HOME` has to be set. Android does not set it
+  for apps: `Os.setenv("HOME", filesDir, true)` before SDL starts.
+- Maven Central rate-limits the runner (429); `tkapp/settings.gradle` resolves
+  through `https://maven-central.storage-download.googleapis.com/maven2`.
+
+Known cosmetic issue: Tk's window is wider than the phone screen, so the label
+is clipped. Tk takes its size from `wm geometry`; the SDL backend needs the
+screen dimensions, which is the next thing to pass through.
+
+Remaining, in order: fit the window to the screen, move this activity into the
+shipping app behind a screen the user can open, then `_tkinter`.
