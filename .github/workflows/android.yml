@@ -39,6 +39,8 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_pyAbis: arm64-v8a
         run: bash scripts/build_tk.sh arm64-v8a com.sasahussein.pyra
+      - name: native tkinter ABI probe (arm64-v8a)
+        run: bash scripts/build_native_tkinter.sh arm64-v8a
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
       - name: build release apk (arm64)
         env:
@@ -91,6 +93,8 @@ jobs:
       - run: flutter pub get
       - name: real Tk libraries for the emulator
         run: bash scripts/build_tk.sh x86_64 com.sasahussein.pyra
+      - name: native tkinter ABI probe (x86_64)
+        run: bash scripts/build_native_tkinter.sh x86_64
       - name: build debug apk for the emulator (x86_64)
         env:
           ORG_GRADLE_PROJECT_pyAbis: x86_64

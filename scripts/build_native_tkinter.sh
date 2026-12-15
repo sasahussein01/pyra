@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build CPython's unmodified _tkinter against the exact Android Python used by Pyra.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+abi=${1:?Android ABI required}
+case "$abi" in
+  arm64-v8a) triple=aarch64-linux-android ;;
+  x86_64) triple=x86_64-linux-android ;;
+  *) exit 2 ;;
+esac
+version=3.12.15
+ndk=${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}
+toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+aw=$(ls -d /tmp/androwish-src/androwish* | head -1)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+libs="$root/android/app/src/main/jniLibs/$abi"
+target="https://repo.maven.apache.org/maven2/com/chaquo/python/target/$version-0/target-$version-0-$abi.zip"
+source="https://raw.githubusercontent.com/python/cpython/v$version/Modules"
+curl -fSL --retry 3 "$target" -o "$work/target.zip"
+unzip -q "$work/target.zip" -d "$work/target"
+mkdir -p "$work/clinic"
+for file in _tkinter.c tkinter.h clinic/_tkinter.c.h; do
+  curl -fSL --retry 3 "$source/$file" -o "$work/$file"
+done
+"$toolchain/${triple}24-clang" -shared -fPIC -O2 -Wl,--no-undefined \
+  -Wl,-soname,libpyra_tkinter.so \
+  -I"$work/target/include/python3.12" -I"$work/target/include/python3.12/internal" \
+  -I"$aw/jni/tcl/generic" -I"$aw/jni/sdl2tk/generic" -I"$aw/jni/sdl2tk/xlib" \
+  "$work/_tkinter.c" -L"$work/target/jniLibs/$abi" -L"$libs" \
+  -lpython3.12 -ltk -ltcl -o "$libs/libpyra_tkinter.so"
+"$toolchain/llvm-readelf" -d "$libs/libpyra_tkinter.so" | grep 'NEEDED'
+"$toolchain/llvm-nm" -D --defined-only "$libs/libpyra_tkinter.so" | grep 'PyInit__tkinter'
