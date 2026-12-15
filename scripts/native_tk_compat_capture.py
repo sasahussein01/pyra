@@ -24,8 +24,11 @@ def dialog_closed(stage):
 
 
 def tap_dialog_button(log, stage):
+    origin = re.findall(r'Tk surface origin: (\d+) (\d+)', log)
+    candidates = [int(origin[-1][1])] if origin else []
     offsets = re.findall(r'Tk offset candidates: (\d+) (\d+) (\d+)', log)
-    candidates = [int(v) for v in (offsets[-1] if offsets else ('0', '0', '0'))]
+    if offsets:
+        candidates += [int(v) for v in offsets[-1]]
     found = re.findall(r'Dialog button geometry: ' + re.escape(stage) + r' (\d+) (\d+) (\d+) (\d+)', log)
     if found:
         x, y, w, h = map(int, found[-1])

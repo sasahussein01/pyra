@@ -32,6 +32,17 @@ object PyraBridge {
     @Volatile
     var sink: EventChannel.EventSink? = null
 
+    /**
+     * Where the Tk surface sits on the screen, in pixels. Tk reports widget
+     * positions relative to its own surface, so anything tapping a Tk widget
+     * from outside (a capture, an automated test) needs this to aim.
+     */
+    @Volatile
+    var tkSurfaceTop: Int = 0
+
+    @Volatile
+    var tkSurfaceLeft: Int = 0
+
     private val inputs = ConcurrentHashMap<String, ArrayBlockingQueue<String>>()
 
     private fun send(map: Map<String, Any?>) {

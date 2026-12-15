@@ -40,6 +40,21 @@ class TkActivity : SDLActivity() {
         }
     }
 
+    /** Tk draws inside SDL's surface; report where that surface is. */
+    override fun onResume() {
+        super.onResume()
+        try {
+            val view = mSurface ?: return
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            PyraBridge.tkSurfaceLeft = location[0]
+            PyraBridge.tkSurfaceTop = location[1]
+            Log.i("pyra", "Tk surface at ${location[0]},${location[1]}")
+        } catch (t: Throwable) {
+            Log.w("pyra", "could not read the Tk surface position", t)
+        }
+    }
+
     override fun onDestroy() {
         if (probeActivity === this) {
             probeActivity = null

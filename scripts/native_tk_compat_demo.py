@@ -16,6 +16,16 @@ def evidence(name, value):
     print(message)
 
 
+def surface_origin():
+    """Where the app put Tk's surface, straight from the activity."""
+    try:
+        bridge = jclass('com.sasahussein.pyra.PyraBridge').INSTANCE
+        return int(bridge.tkSurfaceLeft), int(bridge.tkSurfaceTop)
+    except Exception as exc:
+        evidence('Tk surface origin', f'unavailable {exc!r}')
+        return 0, 0
+
+
 def offset_candidates():
     """Tk's coordinates are relative to its own surface, which Android places
     below the status bar. Log the plausible offsets so the phone can tap a
@@ -42,6 +52,8 @@ root = tk.Tk()
 root.title('Tk compatibility')
 root.geometry(f'{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0')
 offset_candidates()
+_origin = surface_origin()
+evidence('Tk surface origin', f'{_origin[0]} {_origin[1]}')
 notebook = ttk.Notebook(root)
 notebook.pack(fill='both', expand=True, padx=16, pady=8)
 controls, pictures, typography = (ttk.Frame(notebook, padding=12) for _ in range(3))
