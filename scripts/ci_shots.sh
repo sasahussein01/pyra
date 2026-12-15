@@ -93,6 +93,18 @@ adb shell am start -n $PKG/.MainActivity --es file broken.py
 sleep 30
 adb exec-out screencap -p > shots/15_editor_error.png
 
+# the badge is tappable; tap it and capture what it opens
+adb shell input tap 78 2123
+sleep 5
+adb exec-out screencap -p > shots/18_problems_sheet.png
+
+# and the same sheet reached through the code the tap runs, in case a tap
+# misses on another screen size
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es file broken.py --es sheet 1
+sleep 30
+adb exec-out screencap -p > shots/19_problems_sheet_launch.png
+
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es file fixed.py
 sleep 30

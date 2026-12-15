@@ -50,6 +50,7 @@ class _PyraAppState extends State<PyraApp> {
       _consoleCode = text.isEmpty ? _state.controller.text : text;
     }
     if (mcpCode.isNotEmpty) McpService.instance.configure(mcpCode);
+    final sheet = await Pyra.sheetArg();
     final nav = _nav.currentState;
     if (screen.isEmpty || nav == null) return;
     await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -72,6 +73,13 @@ class _PyraAppState extends State<PyraApp> {
       _ => null,
     };
     if (route != null) nav.push(route);
+
+    // The badge opens this sheet; a capture needs to see it without a tap that
+    // might land somewhere else on another screen size.
+    if (sheet == '1') {
+      await Future<void>.delayed(const Duration(seconds: 7));
+      if (mounted) _showProblems(context, _state);
+    }
   }
 
   @override
@@ -345,6 +353,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// "1 problem", "2 problems" - the app should never say "1 problems".
+String _plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+
 class _UndoHistory {
   _UndoHistory._();
   static final _UndoHistory instance = _UndoHistory._();
@@ -425,7 +436,7 @@ class _Header extends StatelessWidget {
                 ),
                 Text(
                   app.booted
-                      ? 'Python ${app.python['version'] ?? ''} · ${app.errors.length} problems'
+                      ? 'Python ${app.python['version'] ?? ''} · ${_plural(app.errors.length, 'problem')}'
                       : 'starting the interpreter…',
                   style: const TextStyle(
                     fontFamily: 'Inter',
@@ -530,7 +541,7 @@ class _StatusStrip extends StatelessWidget {
             GestureDetector(
               onTap: onErrors,
               child: Text(
-                '$warnings warnings',
+                _plural(warnings, 'warning'),
                 style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: c.warn),
               ),
             ),
@@ -659,7 +670,7 @@ class _ProblemsSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${errors.length}',
+                    _plural(errors.length, 'problem'),
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 13,
