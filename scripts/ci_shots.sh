@@ -135,6 +135,9 @@ adb exec-out screencap -p > shots/41_native_editor_source.png
 adb shell input tap 988 203
 sleep 16
 adb exec-out screencap -p > shots/42_native_editor_run.png
+adb shell input tap 58 171
+sleep 5
+adb exec-out screencap -p > shots/60_native_back_to_console.png
 
 # Force only the native loader refusal in debug; a normal Tk script must still
 # run via its compatibility renderer through the editor's same Run button.

@@ -260,6 +260,8 @@ class SettingsScreen extends StatelessWidget {
                           (v) => app.updateSettings((x) => x.formatOnSave = v)),
                       _switch(context, 'Real Tk window', app.tkRenderer,
                           (v) => app.setTkRenderer(v)),
+                      FutureBuilder<String>(future: Pyra.tkRendererState(), builder: (_, snapshot) =>
+                        _info(context, 'Tk renderer', app.tkRenderer ? (snapshot.data ?? 'Checking') : 'App')),
                     ]),
                     _section(context, 'RUNTIME'),
                     _card(context, [
