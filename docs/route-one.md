@@ -58,3 +58,40 @@ Source tarball: <https://androwish.org/download/androwish-8e9d986cd1.tar.gz>
   aarch64 and executed in an arm64 container).
 - The route-two layer (`android/app/src/main/python/tkinter/`) stays as it is
   until route one draws a window; it is what the app ships today.
+
+## The app that hosts Tk (workflow `tkapp`, module `tkapp/`)
+
+State as of the first night of this spike:
+
+- `ndk-build` produces `libtcl.so`, `libtk.so`, `libSDL2.so`, `libfreetype.so`
+  and our own `libmain.so` for **arm64-v8a and x86_64**. `libmain.so` is
+  `tkapp/native/tkprobe.c`, about 90 lines: `Tcl_FindExecutable`,
+  `Tcl_CreateInterp`, `Tcl_Init`, `Tk_Init`, a small Tcl script, `Tk_MainLoop`.
+  `Tk_MainEx` is **not** in `libtk.so` (it lives in `tkMain.c`, which is part of
+  the wish binary), so the loop is driven by hand.
+- Tk's library path is compiled in (`-DTK_LIBRARY` in
+  `jni/sdl2tk/tk-config.mk`). It is patched at build time to
+  `/data/data/com.sasahussein.tkprobe/files/tk8.6`, and `TkActivity` unpacks
+  `assets/tcl8.6` and `assets/tk8.6` there and sets `TCL_LIBRARY`/`TK_LIBRARY`
+  before SDL starts.
+- The APK assembles and installs. On the emulator the libraries load,
+  `nativeSetupJNI()` succeeds, and then the activity finishes within 100 ms
+  without ever reaching `SDL_main` (no `tkprobe starting` line). AndroWish's
+  `SDLActivity` starts the SDL thread only when `mIsSurfaceReady && mHasFocus
+  && mIsResumedCalled`; the next thing to look at is why the surface never
+  becomes ready in a plain `SDLActivity` subclass. That is the open bug.
+
+Two traps already paid for:
+
+- Upstream SDL 2.0.6's `SDLActivity.java` cannot be used with AndroWish's
+  `libSDL2.so`: their native side looks up `showTextInput(IIIII)Z` and friends,
+  and the app dies in `nativeSetupJNI` with a `NoSuchMethodError`. Use their
+  `src/org/libsdl/app/SDLActivity.java`.
+- That file references a `FocusHighlight_API26` helper they do not ship; the
+  two call sites are cosmetic API-26 focus tweaks and are stripped at build
+  time.
+
+Reference frame: workflow `tkref` installs AndroWish's own released APK
+(`https://androwish.org/download/AndroWish64-8e9d986cd1-debug.apk`) on the same
+emulator and photographs it. That is their shell, not Pyra: evidence that Tk
+draws on Android with these sources, not evidence about our integration.
