@@ -423,5 +423,12 @@ class PyraAppBar extends AppBar {
       Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB1B4B8), fontSize: 11.5, fontWeight: FontWeight.w400)),
     ]),
     actions: actions,
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: Color(0x14FFFFFF)),
+        child: SizedBox(height: 1, width: double.infinity),
+      ),
+    ),
   );
 }
